@@ -305,3 +305,176 @@ p {
     transform: scale(0.9);
     box-shadow: 0 2px 8px rgba(59, 130, 246, 0.6);
 }
+
+/* Mobile Portrait Responsive Design */
+@media (max-width: 768px) and (orientation: portrait) {
+
+    /* Make modals fit better on mobile */
+    .modal {
+        padding: 20px;
+        max-width: 90%;
+        width: 90%;
+    }
+
+    h1 {
+        font-size: 2rem;
+    }
+
+    h2 {
+        font-size: 1.5rem;
+    }
+
+    p {
+        font-size: 0.95rem;
+        margin-bottom: 15px;
+    }
+
+    .btn-primary {
+        padding: 12px 30px;
+        font-size: 1rem;
+        margin: 5px 0;
+        width: 100%;
+    }
+
+    /* Shop modal adjustments */
+    .shop-modal {
+        max-width: 95%;
+        padding: 15px;
+    }
+
+    .shop-items {
+        flex-direction: column;
+        gap: 10px;
+    }
+
+    .shop-item {
+        width: 100%;
+        padding: 15px;
+    }
+
+    .shop-item .icon {
+        font-size: 2rem;
+    }
+
+    .details h3 {
+        font-size: 1rem;
+    }
+
+    .details p {
+        font-size: 0.85rem;
+    }
+
+    /* Top bar adjustments */
+    .top-bar {
+        padding: 10px;
+        flex-wrap: wrap;
+    }
+
+    .stat-box {
+        padding: 8px 12px;
+        font-size: 0.85rem;
+    }
+
+    .label {
+        font-size: 0.7rem;
+    }
+
+    #scoreDisplay,
+    #levelDisplay,
+    #moneyDisplay {
+        font-size: 1.2rem;
+    }
+
+    /* Health bar */
+    .health-container {
+        bottom: 15px;
+        left: 15px;
+    }
+
+    .health-bar-bg {
+        width: 200px;
+        height: 10px;
+    }
+
+    /* Mobile controls - make them bigger and more accessible */
+    .mobile-btn {
+        width: 65px;
+        height: 65px;
+        font-size: 1.8rem;
+    }
+
+    #btnShoot {
+        width: 80px !important;
+        height: 80px !important;
+        font-size: 2.2rem !important;
+    }
+
+    /* Adjust control positions for portrait */
+    #mobileControls>div:first-child {
+        left: 20px !important;
+    }
+
+    #mobileControls>div:last-child {
+        right: 20px !important;
+    }
+
+    /* Tutorial text */
+    .tutorial p {
+        font-size: 0.85rem;
+    }
+}
+
+/* Extra small screens */
+@media (max-width: 480px) {
+    h1 {
+        font-size: 1.5rem;
+    }
+
+    h2 {
+        font-size: 1.2rem;
+    }
+
+    .modal {
+        padding: 15px;
+    }
+
+    .shop-item {
+        padding: 10px;
+    }
+
+    .stat-box {
+        padding: 6px 10px;
+    }
+
+    #scoreDisplay,
+    #levelDisplay,
+    #moneyDisplay {
+        font-size: 1rem;
+    }
+}
+
+/* Landscape mode adjustments */
+@media (max-height: 500px) and (orientation: landscape) {
+    .modal {
+        max-height: 90vh;
+        overflow-y: auto;
+    }
+
+    h1 {
+        font-size: 1.5rem;
+        margin-bottom: 5px;
+    }
+
+    h2 {
+        font-size: 1.2rem;
+    }
+
+    .btn-primary {
+        padding: 8px 20px;
+        font-size: 0.9rem;
+    }
+
+    .shop-modal {
+        max-height: 85vh;
+    }
+}

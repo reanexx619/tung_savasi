@@ -200,6 +200,19 @@ window.addEventListener('keydown', (e) => {
     }
 });
 
+// Prevent scrolling on mobile
+document.body.addEventListener('touchmove', (e) => {
+    e.preventDefault();
+}, { passive: false });
+
+// Touch events for canvas (mobile tap to shoot)
+canvas.addEventListener('touchstart', (e) => {
+    e.preventDefault();
+    if (gameState === 'PLAYING' && platform === 'pc') {
+        shoot();
+    }
+}, { passive: false });
+
 // Mobile Controls
 let mobileControls = {
     up: false,
