@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="tr">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tung Kapak Savaşı 🧢</title>
+    <link rel="stylesheet" href="style.css">
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;700;900&display=swap" rel="stylesheet">
+    <style>
+        .boss-health-container {
+            transition: opacity 0.5s ease;
+        }
+
+        .lvl-badge {
+            background: #2563eb;
+            color: #fff;
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-size: 0.8rem;
+            margin-left: 5px;
+            vertical-align: middle;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="game-container">
+        <!-- Canvas Layer -->
+        <canvas id="gameCanvas"></canvas>
+
+        <!-- UI Layer -->
+        <div class="ui-layer">
+            <div class="top-bar">
+                <div class="stat-box">
+                    <span class="label">SKOR</span>
+                    <span id="scoreDisplay">0</span>
+                </div>
+                <div class="stat-box">
+                    <span class="label">SEVİYE</span>
+                    <span id="levelDisplay">1</span>
+                </div>
+                <!-- Wave Info/Enemies Left -->
+                <div class="stat-box">
+                    <span class="label">DÜŞMAN</span>
+                    <span id="waveInfoDisplay">0 / 5</span>
+                </div>
+                <div class="stat-box money-box">
+                    <span class="label">KAPAKLAR (PARA)</span>
+                    <span id="moneyDisplay">0</span> 🧢
+                </div>
+            </div>
+
+            <!-- Boss Health Bar -->
+            <div id="bossHealthContainer" class="health-container boss-health-container"
+                style="display: none; position: fixed; top: 100px; left: 50%; transform: translateX(-50%); width: 50%; z-index: 100;">
+                <div class="health-bar-bg" style="border-color: #ef4444; height: 25px;">
+                    <div id="bossHealthBar" class="health-bar-fill" style="background: #ef4444;"></div>
+                </div>
+                <span style="color: #ef4444; font-weight: bold; text-shadow: 0 0 10px black; font-size: 18px;">👹
+                    BOSS</span>
+            </div>
+
+
+            <!-- Platform Selection Screen -->
+            <div id="platformScreen" class="overlay active">
+                <div class="modal">
+                    <h1>🎮 Tung Kapak Savaşı</h1>
+                    <p>Platfrom Seçiniz:</p>
+                    <button id="pcButton" class="btn-primary">💻 PC</button>
+                    <button id="mobileButton" class="btn-primary">📱 Telefon</button>
+                    <div style="margin-top: 30px; color: #888; font-size: 14px;">
+                        Made by <span style="color: #3b82f6; font-weight: bold;">Codeland</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Difficulty Selection Screen -->
+            <div id="difficultyScreen" class="overlay">
+                <div class="modal">
+                    <h1>Zorluk Seçiniz</h1>
+                    <button id="easyButton" class="btn-primary" style="background: #10b981;">😊 Kolay</button>
+                    <button id="mediumButton" class="btn-primary" style="background: #f59e0b;">😐 Orta</button>
+                    <button id="hardButton" class="btn-primary" style="background: #ef4444;">😈 Zor</button>
+                </div>
+            </div>
+
+            <!-- Start Screen (Hidden by default now) -->
+            <div id="startScreen" class="overlay">
+                <div class="modal">
+                    <h1>Tung Kapak Savaşı</h1>
+                    <p>Düşmanlara kapak fırlatarak onları yok et!</p>
+                    <button id="startButton" class="btn-primary">OYUNA BAŞLA</button>
+                    <div class="tutorial">
+                        <p>🖱️ Tıkla: Ateş Et</p>
+                        <p>🛒 Market: Her dalgadan sonra açılır</p>
+                    </div>
+                </div>
+            </div>
+
+
+            <!-- Pause Menu -->
+            <div id="pauseScreen" class="overlay">
+                <div class="modal">
+                    <h1>⏸️ Durakladı</h1>
+                    <button id="resumeButton" class="btn-primary">▶️ Devam Et</button>
+                    <button id="quitButton" class="btn-primary" style="background: #ef4444; margin-top: 10px;">🚪
+                        Çıkış</button>
+                </div>
+            </div>
+
+            <!-- Mobile Settings Button -->
+            <div id="mobileSettings" style="display: none; position: fixed; top: 20px; left: 20px; z-index: 1000;">
+                <button class="mobile-btn" style="width: 60px; height: 60px; font-size: 1.8rem;">⚙️</button>
+            </div>
+
+            <!-- Mobile Controls -->
+            <div id="mobileControls" style="display: none;">
+                <!-- Left Side: Directional Buttons -->
+                <div style="position: fixed; bottom: 50%; left: 30px; transform: translateY(50%); z-index: 1000;">
+                    <div style="display: flex; flex-direction: column; gap: 15px; align-items: center;">
+                        <button id="btnUp" class="mobile-btn">⬆️</button>
+                        <button id="btnDown" class="mobile-btn">⬇️</button>
+                    </div>
+                </div>
+
+                <!-- Right Side: Shoot Button -->
+                <div style="position: fixed; bottom: 50%; right: 30px; transform: translateY(50%); z-index: 1000;">
+                    <button id="btnShoot" class="mobile-btn"
+                        style="background: #ef4444; width: 90px; height: 90px; font-size: 2.5rem;">🔥</button>
+                </div>
+            </div>
+
+            <!-- Shop Screen -->
+            <div id="shopScreen" class="overlay">
+                <div class="modal shop-modal">
+                    <h2>MARKET 🛒</h2>
+                    <p>Kapaklarını harcayarak güçlen! <br> <span style="color: #fbbf24; font-weight: bold;">Mevcut
+                            Kapak: <span id="shopMoneyDisplay">0</span> 🧢</span></p>
+
+                    <div class="shop-items">
+                        <div class="shop-item" onclick="game.buyUpgrade('damage')">
+                            <div class="icon">💥</div>
+                            <div class="details">
+                                <h3>Hasar <span id="lvl-damage" class="lvl-badge">Lv.1</span></h3>
+                                <p>Daha güçlü kapaklar</p>
+                            </div>
+                            <button id="btn-damage" class="btn-shop">50 🧢</button>
+                        </div>
+
+                        <div class="shop-item" onclick="game.buyUpgrade('speed')">
+                            <div class="icon">⚡</div>
+                            <div class="details">
+                                <h3>Hız <span id="lvl-speed" class="lvl-badge">Lv.1</span></h3>
+                                <p>Atış Hızı</p>
+                            </div>
+                            <button id="btn-speed" class="btn-shop">100 🧢</button>
+                        </div>
+                        <div class="shop-item" onclick="game.buyUpgrade('health')">
+                            <div class="icon">❤️</div>
+                            <div class="details">
+                                <h3>Can <span id="lvl-health" class="lvl-badge">Lv.1</span></h3>
+                                <p>+25 Can</p>
+                            </div>
+                            <button id="btn-health" class="btn-shop">75 🧢</button>
+                        </div>
+                    </div>
+
+                    <button id="nextLevelButton" class="btn-primary">SONRAKİ DALGA >></button>
+                </div>
+            </div>
+
+            <!-- Game Over Screen -->
+            <div id="gameOverScreen" class="overlay">
+                <div class="modal">
+                    <h1 class="danger">OYUN BİTTİ</h1>
+                    <p>Skorun: <span id="finalScore">0</span></p>
+                    <button id="restartButton" class="btn-primary">TEKRAR DENE</button>
+                </div>
+            </div>
+
+            <!-- Health Bar -->
+            <div class="health-container">
+                <div class="health-bar-bg">
+                    <div id="healthBar" class="health-bar-fill"></div>
+                </div>
+                <span>CAN</span>
+            </div>
+        </div>
+    </div>
+    <script src="script.js"></script>
+</body>
+
+</html>
