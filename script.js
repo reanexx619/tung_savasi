@@ -162,12 +162,37 @@ const bossStats = {
     speed: 1.5
 };
 
+// Detect if user is on mobile device
+function isMobileDevice() {
+    return /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+}
+
+// Detect portrait orientation
+function isPortrait() {
+    return window.innerHeight > window.innerWidth;
+}
+
 function resizeCanvas() {
-    canvas.width = window.innerWidth;
-    canvas.height = window.innerHeight;
+    const isMobile = isMobileDevice();
+    const portrait = isPortrait();
+
+    if (isMobile && portrait) {
+        // Portrait mobile: make canvas taller to show full game path
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+    } else {
+        // Desktop or landscape: normal sizing
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+    }
+
     player.y = canvas.height / 2;
 }
+
 window.addEventListener('resize', resizeCanvas);
+window.addEventListener('orientationchange', () => {
+    setTimeout(resizeCanvas, 100);
+});
 resizeCanvas();
 
 // --- Input Handling ---
@@ -858,6 +883,14 @@ window.game = {
 
 // Event Listeners
 document.addEventListener('DOMContentLoaded', () => {
+    // Auto-detect platform on mobile devices
+    if (isMobileDevice()) {
+        platform = 'mobile';
+        gameState = 'DIFFICULTY';
+        document.getElementById('platformScreen').classList.remove('active');
+        document.getElementById('difficultyScreen').classList.add('active');
+    }
+
     // Platform Selection
     const pcBtn = document.getElementById('pcButton');
     if (pcBtn) pcBtn.addEventListener('click', () => {
