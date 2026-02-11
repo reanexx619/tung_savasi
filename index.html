@@ -137,6 +137,9 @@
                     <p>Platform Seçiniz:</p>
                     <button id="pcButton" class="btn-primary">💻 PC</button>
                     <button id="mobileButton" class="btn-primary">📱 Telefon</button>
+                    <button id="viewCostumesButton" class="btn-primary"
+                        style="background: linear-gradient(135deg, #8b5cf6, #7c3aed); margin-top: 10px;">👕
+                        Kostümler</button>
                     <button id="viewLeaderboardButton" class="btn-primary"
                         style="background: linear-gradient(135deg, #f59e0b, #d97706); margin-top: 10px;">🏆 Liderlik
                         Tablosu</button>
@@ -145,6 +148,18 @@
                     </div>
                 </div>
             </div>
+
+            <!-- Costume Selection Screen -->
+            <div id="costumeScreen" class="overlay">
+                <div class="modal" style="max-width: 700px;">
+                    <h2>👕 Kostüm Seçimi</h2>
+                    <div id="costumeList" style="display: flex; flex-direction: column; gap: 15px; margin: 20px 0;">
+                        <!-- Costumes will be populated by JavaScript -->
+                    </div>
+                    <button id="closeCostumeScreen" class="btn-primary">Kapat</button>
+                </div>
+            </div>
+
 
             <!-- Difficulty Selection Screen -->
             <div id="difficultyScreen" class="overlay">

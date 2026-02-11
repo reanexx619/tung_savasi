@@ -9,11 +9,15 @@ const images = {
     projectile: new Image(),
     boss: new Image(),
     bossAttack: new Image(),
-    bossProjectile: new Image()
+    bossProjectile: new Image(),
+    // Costumes
+    kopekbaligican: new Image(),
+    f_kopekbaligican: new Image(),
+    shuriken: new Image()
 };
 
 let imagesLoaded = 0;
-const totalImages = 7;
+const totalImages = 10; // Updated for costumes
 
 function onImageLoad() {
     imagesLoaded++;
@@ -46,6 +50,15 @@ images.bossAttack.onload = onImageLoad;
 
 images.bossProjectile.src = 'resimler/ates_topu.png';
 images.bossProjectile.onload = onImageLoad;
+
+images.kopekbaligican.src = 'resimler/kopekbaligican.png';
+images.kopekbaligican.onload = onImageLoad;
+
+images.f_kopekbaligican.src = 'resimler/f_kopekbaligican.png';
+images.f_kopekbaligican.onload = onImageLoad;
+
+images.shuriken.src = 'resimler/shuriken.png';
+images.shuriken.onload = onImageLoad;
 
 // --- Sound Effects (Web Audio API) ---
 const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
@@ -99,6 +112,63 @@ let difficulty = 'medium'; // easy, medium, hard
 
 // Login System
 let currentUser = null;
+
+// Costume System
+let currentCostume = 'default';
+
+const costumes = {
+    default: {
+        name: 'Tung',
+        playerImage: 'player',
+        playerThrowImage: 'playerThrow',
+        projectileImage: 'projectile',
+        unlockLevel: 0,
+        description: 'Klasik Tung kostümü'
+    },
+    kopekbaligican: {
+        name: 'Köpekbalığı Can',
+        playerImage: 'kopekbaligican',
+        playerThrowImage: 'f_kopekbaligican',
+        projectileImage: 'shuriken',
+        unlockLevel: 5,
+        description: 'Shuriken atan Köpekbalığı!'
+    }
+};
+
+function isCostumeUnlocked(costumeId) {
+    const costume = costumes[costumeId];
+    if (!costume) return false;
+
+    // Check highest level reached
+    const highestLevel = parseInt(localStorage.getItem('tungkapak_highest_level') || '1');
+    return highestLevel >= costume.unlockLevel;
+}
+
+function getCostumeSprite(type) {
+    const costume = costumes[currentCostume] || costumes.default;
+    const imageKey = costume[type];
+    return images[imageKey];
+}
+
+function saveCostumeSelection() {
+    localStorage.setItem('tungkapak_selected_costume', currentCostume);
+}
+
+function loadCostumeSelection() {
+    const saved = localStorage.getItem('tungkapak_selected_costume');
+    if (saved && costumes[saved] && isCostumeUnlocked(saved)) {
+        currentCostume = saved;
+    } else {
+        currentCostume = 'default';
+    }
+}
+
+function saveHighestLevel(lvl) {
+    const current = parseInt(localStorage.getItem('tungkapak_highest_level') || '1');
+    if (lvl > current) {
+        localStorage.setItem('tungkapak_highest_level', lvl.toString());
+    }
+}
 
 // Clear corrupted data and check session on load
 function initializeAuth() {
