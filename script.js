@@ -90,12 +90,98 @@ function playSound(type) {
 }
 
 // --- Game Configuration & State ---
-let gameState = 'PLATFORM';
+let gameState = 'LOGIN';
 let score = 0;
 let money = 0;
 let level = 1;
 let platform = null; // 'pc' or 'mobile'
 let difficulty = 'medium'; // easy, medium, hard
+
+// Login System
+let currentUser = null;
+
+// Helper Functions for Auth
+function isValidUsername(username) {
+    // Check if username contains "kemik" in any form
+    const lowerUsername = username.toLowerCase();
+    const bannedWords = ['kemik', 'kemık', 'kemİk', 'kemİK', 'kemIk', 'kemIK', 'kemlk', 'kemlK'];
+
+    for (let word of bannedWords) {
+        if (lowerUsername.includes(word.toLowerCase())) {
+            return false;
+        }
+    }
+
+    // Basic validation
+    if (username.length < 3 || username.length > 20) {
+        return false;
+    }
+
+    return true;
+}
+
+function saveUser(username, password) {
+    const users = JSON.parse(localStorage.getItem('tungkapak_users') || '{}');
+    users[username] = {
+        password: password,
+        createdAt: new Date().toISOString()
+    };
+    localStorage.setItem('tungkapak_users', JSON.stringify(users));
+}
+
+function checkUser(username, password) {
+    const users = JSON.parse(localStorage.getItem('tungkapak_users') || '{}');
+    return users[username] && users[username].password === password;
+}
+
+function saveScore(username, score, level) {
+    const scores = JSON.parse(localStorage.getItem('tungkapak_scores') || '[]');
+    scores.push({
+        username: username,
+        score: score,
+        level: level,
+        date: new Date().toISOString()
+    });
+    // Sort by score descending
+    scores.sort((a, b) => b.score - a.score);
+    // Keep only top 100
+    localStorage.setItem('tungkapak_scores', JSON.stringify(scores.slice(0, 100)));
+}
+
+function getLeaderboard() {
+    const scores = JSON.parse(localStorage.getItem('tungkapak_scores') || '[]');
+    return scores.slice(0, 10); // Top 10
+}
+
+function displayLeaderboard() {
+    const leaderboard = getLeaderboard();
+    const listElement = document.getElementById('leaderboardList');
+
+    if (leaderboard.length === 0) {
+        listElement.innerHTML = '<p style="text-align: center; color: #888;">Henüz skor yok!</p>';
+        return;
+    }
+
+    let html = '<div style="background: rgba(255,255,255,0.05); border-radius: 12px; padding: 10px;">';
+    leaderboard.forEach((entry, index) => {
+        const medal = index === 0 ? '🥇' : index === 1 ? '🥈' : index === 2 ? '🥉' : `${index + 1}.`;
+        html += `
+            <div style="display: flex; justify-content: space-between; padding: 12px; 
+                        border-bottom: 1px solid rgba(255,255,255,0.1); align-items: center;">
+                <div style="display: flex; align-items: center; gap: 15px;">
+                    <span style="font-size: 1.5rem; width: 40px;">${medal}</span>
+                    <div>
+                        <div style="font-weight: bold; color: #10b981;">${entry.username}</div>
+                        <div style="font-size: 0.85rem; color: #888;">Seviye ${entry.level}</div>
+                    </div>
+                </div>
+                <div style="font-size: 1.2rem; font-weight: bold; color: #fbbf24;">${entry.score} 🧢</div>
+            </div>
+        `;
+    });
+    html += '</div>';
+    listElement.innerHTML = html;
+}
 
 // Difficulty Multipliers
 const difficultySettings = {
@@ -349,8 +435,9 @@ class Boss {
     constructor(health) {
         this.width = bossStats.width;
         this.height = bossStats.height;
-        this.x = canvas.width - this.width - 50;
-        this.y = (canvas.height / 2) - (this.height / 2);
+        // Ensure boss spawns within screen on mobile
+        this.x = Math.min(canvas.width - this.width - 50, canvas.width * 0.7);
+        this.y = Math.max(100, Math.min((canvas.height / 2) - (this.height / 2), canvas.height - this.height - 100));
         this.health = health;
         this.maxHealth = health;
         this.velocity = { x: 0, y: bossStats.speed };
@@ -391,8 +478,11 @@ class Boss {
             this.y += Math.sin(Date.now() / 500) * 1;
         }
 
-        if (this.y < 0) this.y = 0;
-        if (this.y > canvas.height - this.height) this.y = canvas.height - this.height;
+        // Keep boss within bounds (important for mobile)
+        const minY = 80; // Below top UI
+        const maxY = canvas.height - this.height - 100; // Above bottom controls
+        if (this.y < minY) this.y = minY;
+        if (this.y > maxY) this.y = maxY;
 
         this.actionTimer++;
         if (this.actionTimer > 100 && !this.isAttacking) {
@@ -562,9 +652,13 @@ function checkCollisions() {
         if (enemy.x + enemy.width < 0) {
             enemies.splice(i, 1);
             player.health -= 5;
-            enemiesSpawnedInWave--;
+            enemiesKilledInWave++; // Count as killed for wave progression
             updateUI();
-            if (player.health <= 0) endGame();
+            if (player.health <= 0) {
+                endGame();
+            } else if (enemiesKilledInWave >= totalWaveEnemies && enemies.length === 0) {
+                setTimeout(levelUp, 1000);
+            }
             continue;
         }
 
@@ -578,8 +672,7 @@ function checkCollisions() {
             createExplosion(player.x, player.y, '#ef4444');
             enemies.splice(i, 1);
             playSound('hit');
-            enemiesSpawnedInWave--;
-            enemiesKilledInWave++;
+            enemiesKilledInWave++; // Proper counting
             updateUI();
 
             if (player.health <= 0) {
@@ -843,8 +936,14 @@ function endGame() {
     document.getElementById('finalScore').innerText = score;
     document.getElementById('gameOverScreen').classList.add('active');
 
+    // Save score to leaderboard
+    if (currentUser) {
+        saveScore(currentUser, score, level);
+    }
+
     // Hide mobile controls
     document.getElementById('mobileControls').style.display = 'none';
+    document.getElementById('mobileSettings').style.display = 'none';
 }
 
 // Shop Logic
@@ -883,13 +982,83 @@ window.game = {
 
 // Event Listeners
 document.addEventListener('DOMContentLoaded', () => {
-    // Auto-detect platform on mobile devices
-    if (isMobileDevice()) {
-        platform = 'mobile';
-        gameState = 'DIFFICULTY';
+    // Login Button
+    const loginBtn = document.getElementById('loginButton');
+    if (loginBtn) loginBtn.addEventListener('click', () => {
+        const username = document.getElementById('usernameInput').value.trim();
+        const password = document.getElementById('passwordInput').value;
+        const errorDiv = document.getElementById('loginError');
+
+        if (!username || !password) {
+            errorDiv.textContent = '⚠️ Lütfen tüm alanları doldurun!';
+            errorDiv.style.display = 'block';
+            return;
+        }
+
+        if (checkUser(username, password)) {
+            currentUser = username;
+            document.getElementById('loginScreen').classList.remove('active');
+
+            // Show platform screen or auto-detect mobile
+            if (isMobileDevice()) {
+                platform = 'mobile';
+                document.getElementById('difficultyScreen').classList.add('active');
+            } else {
+                document.getElementById('platformScreen').classList.add('active');
+                document.getElementById('currentUsername').textContent = username;
+            }
+        } else {
+            errorDiv.textContent = '❌ Kullanıcı adı veya şifre hatalı!';
+            errorDiv.style.display = 'block';
+        }
+    });
+
+    // Register Button
+    const registerBtn = document.getElementById('registerButton');
+    if (registerBtn) registerBtn.addEventListener('click', () => {
+        const username = document.getElementById('usernameInput').value.trim();
+        const password = document.getElementById('passwordInput').value;
+        const errorDiv = document.getElementById('loginError');
+
+        if (!username || !password) {
+            errorDiv.textContent = '⚠️ Lütfen tüm alanları doldurun!';
+            errorDiv.style.display = 'block';
+            return;
+        }
+
+        if (!isValidUsername(username)) {
+            errorDiv.textContent = '❌ Geçersiz kullanıcı adı! "kemik" kullanılamaz ve 3-20 karakter olmalı.';
+            errorDiv.style.display = 'block';
+            return;
+        }
+
+        const users = JSON.parse(localStorage.getItem('tungkapak_users') || '{}');
+        if (users[username]) {
+            errorDiv.textContent = '❌ Bu kullanıcı adı zaten alınmış!';
+            errorDiv.style.display = 'block';
+            return;
+        }
+
+        saveUser(username, password);
+        errorDiv.textContent = '✅ Kayıt başarılı! Giriş yapabilirsiniz.';
+        errorDiv.style.color = '#10b981';
+        errorDiv.style.display = 'block';
+    });
+
+    // View Leaderboard Button
+    const viewLeaderboardBtn = document.getElementById('viewLeaderboardButton');
+    if (viewLeaderboardBtn) viewLeaderboardBtn.addEventListener('click', () => {
+        displayLeaderboard();
         document.getElementById('platformScreen').classList.remove('active');
-        document.getElementById('difficultyScreen').classList.add('active');
-    }
+        document.getElementById('leaderboardScreen').classList.add('active');
+    });
+
+    // Close Leaderboard Button
+    const closeLeaderboardBtn = document.getElementById('closeLeaderboard');
+    if (closeLeaderboardBtn) closeLeaderboardBtn.addEventListener('click', () => {
+        document.getElementById('leaderboardScreen').classList.remove('active');
+        document.getElementById('platformScreen').classList.add('active');
+    });
 
     // Platform Selection
     const pcBtn = document.getElementById('pcButton');

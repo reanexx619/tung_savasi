@@ -62,15 +62,52 @@
             </div>
 
 
+            <!-- Login Screen -->
+            <div id="loginScreen" class="overlay active">
+                <div class="modal">
+                    <h1>🎮 Giriş Yap</h1>
+                    <div style="margin: 20px 0;">
+                        <input type="text" id="usernameInput" placeholder="Kullanıcı Adı" style="width: 100%; padding: 12px; font-size: 1rem; border-radius: 8px; 
+                                      border: 2px solid rgba(255,255,255,0.3); background: rgba(255,255,255,0.1); 
+                                      color: white; margin-bottom: 15px;">
+                        <input type="password" id="passwordInput" placeholder="Şifre" style="width: 100%; padding: 12px; font-size: 1rem; border-radius: 8px; 
+                                      border: 2px solid rgba(255,255,255,0.3); background: rgba(255,255,255,0.1); 
+                                      color: white; margin-bottom: 15px;">
+                        <div id="loginError"
+                            style="color: #ef4444; font-size: 0.9rem; margin-bottom: 10px; display: none;"></div>
+                    </div>
+                    <button id="loginButton" class="btn-primary">Giriş Yap</button>
+                    <button id="registerButton" class="btn-primary"
+                        style="background: linear-gradient(135deg, #10b981, #059669);">Kayıt Ol</button>
+                    <div style="margin-top: 20px; color: #888; font-size: 0.85rem;">
+                        Made by <span style="color: #3b82f6; font-weight: bold;">Codeland</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Leaderboard Screen -->
+            <div id="leaderboardScreen" class="overlay">
+                <div class="modal" style="max-width: 600px;">
+                    <h2>🏆 Liderlik Tablosu</h2>
+                    <div id="leaderboardList" style="max-height: 400px; overflow-y: auto; margin: 20px 0;">
+                        <!-- Leaderboard will be populated by JavaScript -->
+                    </div>
+                    <button id="closeLeaderboard" class="btn-primary">Kapat</button>
+                </div>
+            </div>
+
             <!-- Platform Selection Screen -->
-            <div id="platformScreen" class="overlay active">
+            <div id="platformScreen" class="overlay">
                 <div class="modal">
                     <h1>🎮 Tung Kapak Savaşı</h1>
-                    <p>Platfrom Seçiniz:</p>
+                    <p>Platform Seçiniz:</p>
                     <button id="pcButton" class="btn-primary">💻 PC</button>
                     <button id="mobileButton" class="btn-primary">📱 Telefon</button>
+                    <button id="viewLeaderboardButton" class="btn-primary"
+                        style="background: linear-gradient(135deg, #f59e0b, #d97706); margin-top: 10px;">🏆 Liderlik
+                        Tablosu</button>
                     <div style="margin-top: 30px; color: #888; font-size: 14px;">
-                        Made by <span style="color: #3b82f6; font-weight: bold;">Codeland</span>
+                        Hoşgeldin, <span id="currentUsername" style="color: #10b981; font-weight: bold;"></span>!
                     </div>
                 </div>
             </div>
