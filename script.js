@@ -1093,6 +1093,9 @@ function endGame() {
     document.getElementById('finalScore').innerText = score;
     document.getElementById('gameOverScreen').classList.add('active');
 
+    // Save highest level reached
+    saveHighestLevel(level);
+
     // Save score to leaderboard
     if (currentUser) {
         saveScore(currentUser, score, level);
@@ -1333,6 +1336,13 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const quitBtn = document.getElementById('quitButton');
     if (quitBtn) quitBtn.addEventListener('click', quitGame);
+
+    // Game Over Quit Button
+    const quitGameBtn = document.getElementById('quitGameButton');
+    if (quitGameBtn) quitGameBtn.addEventListener('click', () => {
+        document.getElementById('gameOverScreen').classList.remove('active');
+        document.getElementById('platformScreen').classList.add('active');
+    });
 
     // Mobile Settings Button
     const mobileSettingsBtn = document.querySelector('#mobileSettings button');
