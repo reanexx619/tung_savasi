@@ -183,10 +183,23 @@ function displayCostumes() {
         const unlocked = isCostumeUnlocked(costumeId);
         const selected = currentCostume === costumeId;
 
+        // Get preview image
+        const previewImage = images[costume.playerImage];
+
         html += `
             <div style="display: flex; align-items: center; gap: 15px; padding: 15px; 
                         background: ${selected ? 'rgba(16, 185, 129, 0.2)' : 'rgba(255,255,255,0.05)'}; 
-                        border-radius: 12px; border: 2px solid ${selected ? '#10b981' : 'rgba(255,255,255,0.1)'};">
+                        border-radius: 12px; border: 2px solid ${selected ? '#10b981' : 'rgba(255,255,255,0.1)'};
+                        ${!unlocked ? 'filter: grayscale(100%) brightness(0.5);' : ''}">
+                
+                <!-- Costume Preview Image -->
+                <div style="width: 80px; height: 80px; background: rgba(0,0,0,0.3); border-radius: 8px; 
+                            display: flex; align-items: center; justify-content: center; overflow: hidden;
+                            border: 2px solid ${selected ? '#10b981' : 'rgba(255,255,255,0.2)'};">
+                    <img src="${previewImage.src}" alt="${costume.name}" 
+                         style="width: 70px; height: 70px; object-fit: contain;">
+                </div>
+                
                 <div style="flex: 1;">
                     <div style="font-size: 1.2rem; font-weight: bold; color: ${unlocked ? '#10b981' : '#888'};">
                         ${costume.name} ${selected ? '✓' : ''}
