@@ -501,8 +501,9 @@ class Projectile {
         ctx.translate(this.x, this.y);
         ctx.rotate(this.rotation);
 
-        if (images.projectile.complete && images.projectile.naturalWidth > 0) {
-            ctx.drawImage(images.projectile, -15, -15, 30, 30);
+        const projectileImg = getCostumeSprite('projectileImage');
+        if (projectileImg.complete && projectileImg.naturalWidth > 0) {
+            ctx.drawImage(projectileImg, -15, -15, 30, 30);
         } else {
             ctx.beginPath();
             ctx.fillStyle = '#fbbf24';
@@ -903,9 +904,9 @@ function drawPlayer() {
     ctx.ellipse(player.x + 30, player.y + 60, 20, 5, 0, 0, Math.PI * 2);
     ctx.fill();
 
-    let imgToDraw = images.player;
+    let imgToDraw = getCostumeSprite('playerImage');
     if (player.isThrowing) {
-        imgToDraw = images.playerThrow;
+        imgToDraw = getCostumeSprite('playerThrowImage');
         player.throwTimer--;
         if (player.throwTimer <= 0) player.isThrowing = false;
     }
@@ -986,6 +987,9 @@ function startGame() {
     money = 0;
     level = 1;
     wave = 1;
+
+    // Load selected costume
+    loadCostumeSelection();
 
     player.health = player.maxHealth;
     enemies = [];
