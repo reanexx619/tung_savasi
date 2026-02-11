@@ -147,11 +147,13 @@ function isCostumeUnlocked(costumeId) {
 function getCostumeSprite(type) {
     const costume = costumes[currentCostume] || costumes.default;
     const imageKey = costume[type];
+    console.log(`[COSTUME] Getting ${type} for costume ${currentCostume}: ${imageKey}`);
     return images[imageKey];
 }
 
 function saveCostumeSelection() {
     localStorage.setItem('tungkapak_selected_costume', currentCostume);
+    console.log('[COSTUME] Saved costume:', currentCostume);
 }
 
 function loadCostumeSelection() {
@@ -161,6 +163,7 @@ function loadCostumeSelection() {
     } else {
         currentCostume = 'default';
     }
+    console.log('[COSTUME] Loaded costume:', currentCostume);
 }
 
 function saveHighestLevel(lvl) {
@@ -216,12 +219,8 @@ window.selectCostume = function (costumeId) {
     }
 };
 
-// Clear corrupted data and check session on load
+// Check session on load
 function initializeAuth() {
-    // Clear old data
-    localStorage.removeItem('tungkapak_users');
-    localStorage.removeItem('tungkapak_scores');
-
     // Check if user has active session
     const session = localStorage.getItem('tungkapak_session');
     if (session) {
