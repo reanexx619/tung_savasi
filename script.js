@@ -170,6 +170,52 @@ function saveHighestLevel(lvl) {
     }
 }
 
+function displayCostumes() {
+    const listElement = document.getElementById('costumeList');
+    const highestLevel = parseInt(localStorage.getItem('tungkapak_highest_level') || '1');
+
+    let html = '';
+    Object.keys(costumes).forEach(costumeId => {
+        const costume = costumes[costumeId];
+        const unlocked = isCostumeUnlocked(costumeId);
+        const selected = currentCostume === costumeId;
+
+        html += `
+            <div style="display: flex; align-items: center; gap: 15px; padding: 15px; 
+                        background: ${selected ? 'rgba(16, 185, 129, 0.2)' : 'rgba(255,255,255,0.05)'}; 
+                        border-radius: 12px; border: 2px solid ${selected ? '#10b981' : 'rgba(255,255,255,0.1)'};">
+                <div style="flex: 1;">
+                    <div style="font-size: 1.2rem; font-weight: bold; color: ${unlocked ? '#10b981' : '#888'};">
+                        ${costume.name} ${selected ? '✓' : ''}
+                    </div>
+                    <div style="font-size: 0.9rem; color: #cbd5e1; margin-top: 5px;">
+                        ${costume.description}
+                    </div>
+                    <div style="font-size: 0.85rem; color: ${unlocked ? '#10b981' : '#f59e0b'}; margin-top: 5px;">
+                        ${unlocked ? '🔓 Açık' : `🔒 Seviye ${costume.unlockLevel} gerekli (Maksimum: ${highestLevel})`}
+                    </div>
+                </div>
+                <button onclick="selectCostume('${costumeId}')" 
+                        class="btn-primary" 
+                        style="min-width: 120px; ${!unlocked ? 'opacity: 0.5; cursor: not-allowed;' : ''}"
+                        ${!unlocked ? 'disabled' : ''}>
+                    ${selected ? 'Seçili' : 'Seç'}
+                </button>
+            </div>
+        `;
+    });
+
+    listElement.innerHTML = html;
+}
+
+window.selectCostume = function (costumeId) {
+    if (isCostumeUnlocked(costumeId)) {
+        currentCostume = costumeId;
+        saveCostumeSelection();
+        displayCostumes(); // Refresh
+    }
+};
+
 // Clear corrupted data and check session on load
 function initializeAuth() {
     // Clear old data
@@ -1158,7 +1204,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         if (!isValidUsername(username)) {
-            errorDiv.textContent = '❌ Geçersiz kullanıcı adı! "kemik" kullanılamaz ve 3-20 karakter olmalı.';
+            errorDiv.textContent = '❌ Geçersiz kullanıcı adı! Lütfen başka bir isim kullanın (3-20 karakter).';
             errorDiv.style.display = 'block';
             return;
         }
@@ -1195,6 +1241,30 @@ document.addEventListener('DOMContentLoaded', () => {
     if (closeLeaderboardBtn) closeLeaderboardBtn.addEventListener('click', () => {
         document.getElementById('leaderboardScreen').classList.remove('active');
         document.getElementById('platformScreen').classList.add('active');
+    });
+
+    // View Costumes Button
+    const viewCostumesBtn = document.getElementById('viewCostumesButton');
+    if (viewCostumesBtn) viewCostumesBtn.addEventListener('click', () => {
+        displayCostumes();
+        document.getElementById('platformScreen').classList.remove('active');
+        document.getElementById('costumeScreen').classList.add('active');
+    });
+
+    // Close Costume Screen
+    const closeCostumeBtn = document.getElementById('closeCostumeScreen');
+    if (closeCostumeBtn) closeCostumeBtn.addEventListener('click', () => {
+        document.getElementById('costumeScreen').classList.remove('active');
+        document.getElementById('platformScreen').classList.add('active');
+    });
+
+    // Logout Button
+    const logoutBtn = document.getElementById('logoutButton');
+    if (logoutBtn) logoutBtn.addEventListener('click', () => {
+        clearSession();
+        currentUser = null;
+        document.getElementById('platformScreen').classList.remove('active');
+        document.getElementById('loginScreen').classList.add('active');
     });
 
     // Platform Selection
