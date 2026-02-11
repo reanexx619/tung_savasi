@@ -242,6 +242,15 @@ function clearSession() {
 }
 
 // Helper Functions for Auth
+async function hashPassword(password) {
+    const encoder = new TextEncoder();
+    const data = encoder.encode(password);
+    const hash = await crypto.subtle.digest('SHA-256', data);
+    const hashArray = Array.from(new Uint8Array(hash));
+    const hashHex = hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
+    return hashHex;
+}
+
 function isValidUsername(username) {
     // Check if username contains "kemik" in any form
     const lowerUsername = username.toLowerCase();
@@ -261,18 +270,22 @@ function isValidUsername(username) {
     return true;
 }
 
-function saveUser(username, password) {
+async function saveUser(username, password) {
     const users = JSON.parse(localStorage.getItem('tungkapak_users') || '{}');
+    const hashedPassword = await hashPassword(password);
     users[username] = {
-        password: password,
+        password: hashedPassword,
         createdAt: new Date().toISOString()
     };
     localStorage.setItem('tungkapak_users', JSON.stringify(users));
 }
 
-function checkUser(username, password) {
+async function checkUser(username, password) {
     const users = JSON.parse(localStorage.getItem('tungkapak_users') || '{}');
-    return users[username] && users[username].password === password;
+    if (!users[username]) return false;
+
+    const hashedPassword = await hashPassword(password);
+    return users[username].password === hashedPassword;
 }
 
 function saveScore(username, score, level) {
@@ -1154,7 +1167,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
     // Login Button
     const loginBtn = document.getElementById('loginButton');
-    if (loginBtn) loginBtn.addEventListener('click', () => {
+    if (loginBtn) loginBtn.addEventListener('click', async () => {
         const username = document.getElementById('loginUsernameInput').value.trim();
         const password = document.getElementById('loginPasswordInput').value;
         const errorDiv = document.getElementById('loginError');
@@ -1165,7 +1178,7 @@ document.addEventListener('DOMContentLoaded', () => {
             return;
         }
 
-        if (checkUser(username, password)) {
+        if (await checkUser(username, password)) {
             setSession(username); // Save session
             document.getElementById('loginScreen').classList.remove('active');
 
@@ -1185,7 +1198,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Register Button
     const registerBtn = document.getElementById('registerButton');
-    if (registerBtn) registerBtn.addEventListener('click', () => {
+    if (registerBtn) registerBtn.addEventListener('click', async () => {
         const username = document.getElementById('registerUsernameInput').value.trim();
         const password = document.getElementById('registerPasswordInput').value;
         const confirmPassword = document.getElementById('registerPasswordConfirmInput').value;
@@ -1216,7 +1229,7 @@ document.addEventListener('DOMContentLoaded', () => {
             return;
         }
 
-        saveUser(username, password);
+        await saveUser(username, password);
         errorDiv.textContent = '✅ Kayıt başarılı! Giriş yapabilirsiniz.';
         errorDiv.style.color = '#10b981';
         errorDiv.style.display = 'block';
