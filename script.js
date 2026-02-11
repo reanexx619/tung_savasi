@@ -100,6 +100,31 @@ let difficulty = 'medium'; // easy, medium, hard
 // Login System
 let currentUser = null;
 
+// Clear corrupted data and check session on load
+function initializeAuth() {
+    // Clear old data
+    localStorage.removeItem('tungkapak_users');
+    localStorage.removeItem('tungkapak_scores');
+
+    // Check if user has active session
+    const session = localStorage.getItem('tungkapak_session');
+    if (session) {
+        currentUser = session;
+        return true;
+    }
+    return false;
+}
+
+function setSession(username) {
+    localStorage.setItem('tungkapak_session', username);
+    currentUser = username;
+}
+
+function clearSession() {
+    localStorage.removeItem('tungkapak_session');
+    currentUser = null;
+}
+
 // Helper Functions for Auth
 function isValidUsername(username) {
     // Check if username contains "kemik" in any form
@@ -982,11 +1007,37 @@ window.game = {
 
 // Event Listeners
 document.addEventListener('DOMContentLoaded', () => {
+    // Initialize auth and check session
+    if (initializeAuth()) {
+        // User has active session, skip login
+        document.getElementById('loginScreen').classList.remove('active');
+        if (isMobileDevice()) {
+            platform = 'mobile';
+            document.getElementById('difficultyScreen').classList.add('active');
+        } else {
+            document.getElementById('platformScreen').classList.add('active');
+            document.getElementById('currentUsername').textContent = currentUser;
+        }
+    }
+
+    // Go to Register from Login
+    const goToRegisterBtn = document.getElementById('goToRegisterButton');
+    if (goToRegisterBtn) goToRegisterBtn.addEventListener('click', () => {
+        document.getElementById('loginScreen').classList.remove('active');
+        document.getElementById('registerScreen').classList.add('active');
+    });
+
+    // Go to Login from Register
+    const goToLoginBtn = document.getElementById('goToLoginButton');
+    if (goToLoginBtn) goToLoginBtn.addEventListener('click', () => {
+        document.getElementById('registerScreen').classList.remove('active');
+        document.getElementById('loginScreen').classList.add('active');
+    });
     // Login Button
     const loginBtn = document.getElementById('loginButton');
     if (loginBtn) loginBtn.addEventListener('click', () => {
-        const username = document.getElementById('usernameInput').value.trim();
-        const password = document.getElementById('passwordInput').value;
+        const username = document.getElementById('loginUsernameInput').value.trim();
+        const password = document.getElementById('loginPasswordInput').value;
         const errorDiv = document.getElementById('loginError');
 
         if (!username || !password) {
@@ -996,7 +1047,7 @@ document.addEventListener('DOMContentLoaded', () => {
         }
 
         if (checkUser(username, password)) {
-            currentUser = username;
+            setSession(username); // Save session
             document.getElementById('loginScreen').classList.remove('active');
 
             // Show platform screen or auto-detect mobile
@@ -1016,12 +1067,19 @@ document.addEventListener('DOMContentLoaded', () => {
     // Register Button
     const registerBtn = document.getElementById('registerButton');
     if (registerBtn) registerBtn.addEventListener('click', () => {
-        const username = document.getElementById('usernameInput').value.trim();
-        const password = document.getElementById('passwordInput').value;
-        const errorDiv = document.getElementById('loginError');
+        const username = document.getElementById('registerUsernameInput').value.trim();
+        const password = document.getElementById('registerPasswordInput').value;
+        const confirmPassword = document.getElementById('registerPasswordConfirmInput').value;
+        const errorDiv = document.getElementById('registerError');
 
-        if (!username || !password) {
+        if (!username || !password || !confirmPassword) {
             errorDiv.textContent = '⚠️ Lütfen tüm alanları doldurun!';
+            errorDiv.style.display = 'block';
+            return;
+        }
+
+        if (password !== confirmPassword) {
+            errorDiv.textContent = '❌ Şifreler eşleşmiyor!';
             errorDiv.style.display = 'block';
             return;
         }
@@ -1043,6 +1101,12 @@ document.addEventListener('DOMContentLoaded', () => {
         errorDiv.textContent = '✅ Kayıt başarılı! Giriş yapabilirsiniz.';
         errorDiv.style.color = '#10b981';
         errorDiv.style.display = 'block';
+
+        // Auto switch to login after 2 seconds
+        setTimeout(() => {
+            document.getElementById('registerScreen').classList.remove('active');
+            document.getElementById('loginScreen').classList.add('active');
+        }, 2000);
     });
 
     // View Leaderboard Button

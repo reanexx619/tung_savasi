@@ -62,25 +62,59 @@
             </div>
 
 
+
             <!-- Login Screen -->
             <div id="loginScreen" class="overlay active">
                 <div class="modal">
                     <h1>🎮 Giriş Yap</h1>
                     <div style="margin: 20px 0;">
-                        <input type="text" id="usernameInput" placeholder="Kullanıcı Adı" style="width: 100%; padding: 12px; font-size: 1rem; border-radius: 8px; 
+                        <input type="text" id="loginUsernameInput" placeholder="Kullanıcı Adı" style="width: 100%; padding: 12px; font-size: 1rem; border-radius: 8px; 
                                       border: 2px solid rgba(255,255,255,0.3); background: rgba(255,255,255,0.1); 
                                       color: white; margin-bottom: 15px;">
-                        <input type="password" id="passwordInput" placeholder="Şifre" style="width: 100%; padding: 12px; font-size: 1rem; border-radius: 8px; 
+                        <input type="password" id="loginPasswordInput" placeholder="Şifre" style="width: 100%; padding: 12px; font-size: 1rem; border-radius: 8px; 
                                       border: 2px solid rgba(255,255,255,0.3); background: rgba(255,255,255,0.1); 
                                       color: white; margin-bottom: 15px;">
                         <div id="loginError"
                             style="color: #ef4444; font-size: 0.9rem; margin-bottom: 10px; display: none;"></div>
                     </div>
                     <button id="loginButton" class="btn-primary">Giriş Yap</button>
-                    <button id="registerButton" class="btn-primary"
-                        style="background: linear-gradient(135deg, #10b981, #059669);">Kayıt Ol</button>
+                    <div style="margin-top: 15px; color: #cbd5e1; font-size: 0.95rem;">
+                        Hesabın yok mu? <button id="goToRegisterButton"
+                            style="background: none; border: none; color: #10b981; 
+                               font-weight: bold; cursor: pointer; text-decoration: underline; font-size: 0.95rem;">Kayıt Ol</button>
+                    </div>
                     <div style="margin-top: 20px; color: #888; font-size: 0.85rem;">
                         Made by <span style="color: #3b82f6; font-weight: bold;">Codeland</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Register Screen -->
+            <div id="registerScreen" class="overlay">
+                <div class="modal">
+                    <h1>📝 Kayıt Ol</h1>
+                    <div style="margin: 20px 0;">
+                        <input type="text" id="registerUsernameInput" placeholder="Kullanıcı Adı" style="width: 100%; padding: 12px; font-size: 1rem; border-radius: 8px; 
+                                      border: 2px solid rgba(255,255,255,0.3); background: rgba(255,255,255,0.1); 
+                                      color: white; margin-bottom: 15px;">
+                        <input type="password" id="registerPasswordInput" placeholder="Şifre" style="width: 100%; padding: 12px; font-size: 1rem; border-radius: 8px; 
+                                      border: 2px solid rgba(255,255,255,0.3); background: rgba(255,255,255,0.1); 
+                                      color: white; margin-bottom: 15px;">
+                        <input type="password" id="registerPasswordConfirmInput" placeholder="Şifre Tekrar" style="width: 100%; padding: 12px; font-size: 1rem; border-radius: 8px; 
+                                      border: 2px solid rgba(255,255,255,0.3); background: rgba(255,255,255,0.1); 
+                                      color: white; margin-bottom: 15px;">
+                        <div id="registerError"
+                            style="color: #ef4444; font-size: 0.9rem; margin-bottom: 10px; display: none;"></div>
+                    </div>
+                    <button id="registerButton" class="btn-primary"
+                        style="background: linear-gradient(135deg, #10b981, #059669);">Kayıt Ol</button>
+                    <div style="margin-top: 15px; color: #cbd5e1; font-size: 0.95rem;">
+                        Hesabın var mı? <button id="goToLoginButton"
+                            style="background: none; border: none; color: #3b82f6; 
+                               font-weight: bold; cursor: pointer; text-decoration: underline; font-size: 0.95rem;">Giriş Yap</button>
+                    </div>
+                    <div style="margin-top: 10px; color: #f59e0b; font-size: 0.85rem;">
+                        ⚠️ "kemik" içeren kullanıcı adları yasak!
                     </div>
                 </div>
             </div>
