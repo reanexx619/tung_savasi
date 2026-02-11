@@ -269,7 +269,7 @@ const enemyBaseStats = {
 const bossStats = {
     width: 250,
     height: 250,
-    health: 500,
+    health: 2000, // Increased from 500
     speed: 1.5
 };
 
@@ -631,6 +631,9 @@ function checkCollisions() {
                 hit = true;
 
                 enemy.health -= projectile.damage;
+
+                // Update UI immediately to show boss health bar change
+                updateUI();
 
                 if (enemy.health <= 0) {
                     createExplosion(enemy.x + enemy.width / 2, enemy.y + enemy.height / 2, '#ef4444');
