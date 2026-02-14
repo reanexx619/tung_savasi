@@ -60,6 +60,8 @@ function generateRoomCode() {
 }
 
 async function createRoom() {
+    console.log('[ROOM] createRoom çağrıldı! firebaseReady:', firebaseReady, 'currentUser:', currentUser);
+    alert('🔍 createRoom çağrıldı! Firebase: ' + firebaseReady);
     if (!firebaseReady) {
         alert('⚠️ Firebase bağlantısı yok! Online mod için Firebase gerekli.');
         return;
@@ -1826,301 +1828,307 @@ window.game = {
 
 // Event Listeners
 document.addEventListener('DOMContentLoaded', () => {
-    // Initialize auth and check session
-    if (initializeAuth()) {
-        // User has active session, skip login
-        document.getElementById('loginScreen').classList.remove('active');
-        if (isMobileDevice()) {
-            platform = 'mobile';
-            document.getElementById('difficultyScreen').classList.add('active');
-        } else {
-            document.getElementById('platformScreen').classList.add('active');
-            document.getElementById('currentUsername').textContent = currentUser;
-        }
-    }
-
-    // Go to Register from Login
-    const goToRegisterBtn = document.getElementById('goToRegisterButton');
-    if (goToRegisterBtn) goToRegisterBtn.addEventListener('click', () => {
-        document.getElementById('loginScreen').classList.remove('active');
-        document.getElementById('registerScreen').classList.add('active');
-    });
-
-    // Go to Login from Register
-    const goToLoginBtn = document.getElementById('goToLoginButton');
-    if (goToLoginBtn) goToLoginBtn.addEventListener('click', () => {
-        document.getElementById('registerScreen').classList.remove('active');
-        document.getElementById('loginScreen').classList.add('active');
-    });
-    // Login Button
-    const loginBtn = document.getElementById('loginButton');
-    if (loginBtn) loginBtn.addEventListener('click', async () => {
-        const username = document.getElementById('loginUsernameInput').value.trim();
-        const password = document.getElementById('loginPasswordInput').value;
-        const errorDiv = document.getElementById('loginError');
-
-        if (!username || !password) {
-            errorDiv.textContent = '⚠️ Lütfen tüm alanları doldurun!';
-            errorDiv.style.display = 'block';
-            return;
-        }
-
-        if (await cloudCheckUser(username, password)) {
-            setSession(username); // Save session
+    try {
+        console.log('[INIT] DOMContentLoaded başladı');
+        // Initialize auth and check session
+        if (initializeAuth()) {
+            // User has active session, skip login
             document.getElementById('loginScreen').classList.remove('active');
-
-            // Show platform screen or auto-detect mobile
             if (isMobileDevice()) {
                 platform = 'mobile';
                 document.getElementById('difficultyScreen').classList.add('active');
             } else {
                 document.getElementById('platformScreen').classList.add('active');
-                document.getElementById('currentUsername').textContent = username;
+                document.getElementById('currentUsername').textContent = currentUser;
             }
-        } else {
-            errorDiv.textContent = '❌ Kullanıcı adı veya şifre hatalı!';
-            errorDiv.style.display = 'block';
-        }
-    });
-
-    // Register Button
-    const registerBtn = document.getElementById('registerButton');
-    if (registerBtn) registerBtn.addEventListener('click', async () => {
-        const username = document.getElementById('registerUsernameInput').value.trim();
-        const password = document.getElementById('registerPasswordInput').value;
-        const confirmPassword = document.getElementById('registerPasswordConfirmInput').value;
-        const errorDiv = document.getElementById('registerError');
-
-        if (!username || !password || !confirmPassword) {
-            errorDiv.textContent = '⚠️ Lütfen tüm alanları doldurun!';
-            errorDiv.style.display = 'block';
-            return;
         }
 
-        if (password !== confirmPassword) {
-            errorDiv.textContent = '❌ Şifreler eşleşmiyor!';
-            errorDiv.style.display = 'block';
-            return;
-        }
+        // Go to Register from Login
+        const goToRegisterBtn = document.getElementById('goToRegisterButton');
+        if (goToRegisterBtn) goToRegisterBtn.addEventListener('click', () => {
+            document.getElementById('loginScreen').classList.remove('active');
+            document.getElementById('registerScreen').classList.add('active');
+        });
 
-        if (!isValidUsername(username)) {
-            errorDiv.textContent = '❌ Geçersiz kullanıcı adı! Lütfen başka bir isim kullanın (3-20 karakter).';
-            errorDiv.style.display = 'block';
-            return;
-        }
-
-        if (await cloudUserExists(username)) {
-            errorDiv.textContent = '❌ Bu kullanıcı adı zaten alınmış!';
-            errorDiv.style.display = 'block';
-            return;
-        }
-
-        await cloudSaveUser(username, password);
-        errorDiv.textContent = '✅ Kayıt başarılı! Giriş yapabilirsiniz.';
-        errorDiv.style.color = '#10b981';
-        errorDiv.style.display = 'block';
-
-        // Auto switch to login after 2 seconds
-        setTimeout(() => {
+        // Go to Login from Register
+        const goToLoginBtn = document.getElementById('goToLoginButton');
+        if (goToLoginBtn) goToLoginBtn.addEventListener('click', () => {
             document.getElementById('registerScreen').classList.remove('active');
             document.getElementById('loginScreen').classList.add('active');
-        }, 2000);
-    });
+        });
+        // Login Button
+        const loginBtn = document.getElementById('loginButton');
+        if (loginBtn) loginBtn.addEventListener('click', async () => {
+            const username = document.getElementById('loginUsernameInput').value.trim();
+            const password = document.getElementById('loginPasswordInput').value;
+            const errorDiv = document.getElementById('loginError');
 
-    // View Leaderboard Button
-    const viewLeaderboardBtn = document.getElementById('viewLeaderboardButton');
-    if (viewLeaderboardBtn) viewLeaderboardBtn.addEventListener('click', () => {
-        displayLeaderboard();
-        document.getElementById('platformScreen').classList.remove('active');
-        document.getElementById('leaderboardScreen').classList.add('active');
-    });
+            if (!username || !password) {
+                errorDiv.textContent = '⚠️ Lütfen tüm alanları doldurun!';
+                errorDiv.style.display = 'block';
+                return;
+            }
 
-    // Close Leaderboard Button
-    const closeLeaderboardBtn = document.getElementById('closeLeaderboard');
-    if (closeLeaderboardBtn) closeLeaderboardBtn.addEventListener('click', () => {
-        document.getElementById('leaderboardScreen').classList.remove('active');
-        document.getElementById('platformScreen').classList.add('active');
-    });
+            if (await cloudCheckUser(username, password)) {
+                setSession(username); // Save session
+                document.getElementById('loginScreen').classList.remove('active');
 
-    // View Costumes Button
-    const viewCostumesBtn = document.getElementById('viewCostumesButton');
-    if (viewCostumesBtn) viewCostumesBtn.addEventListener('click', () => {
-        displayCostumes();
-        document.getElementById('platformScreen').classList.remove('active');
-        document.getElementById('costumeScreen').classList.add('active');
-    });
+                // Show platform screen or auto-detect mobile
+                if (isMobileDevice()) {
+                    platform = 'mobile';
+                    document.getElementById('difficultyScreen').classList.add('active');
+                } else {
+                    document.getElementById('platformScreen').classList.add('active');
+                    document.getElementById('currentUsername').textContent = username;
+                }
+            } else {
+                errorDiv.textContent = '❌ Kullanıcı adı veya şifre hatalı!';
+                errorDiv.style.display = 'block';
+            }
+        });
 
-    // Close Costume Screen
-    const closeCostumeBtn = document.getElementById('closeCostumeScreen');
-    if (closeCostumeBtn) closeCostumeBtn.addEventListener('click', () => {
-        document.getElementById('costumeScreen').classList.remove('active');
-        document.getElementById('platformScreen').classList.add('active');
-    });
+        // Register Button
+        const registerBtn = document.getElementById('registerButton');
+        if (registerBtn) registerBtn.addEventListener('click', async () => {
+            const username = document.getElementById('registerUsernameInput').value.trim();
+            const password = document.getElementById('registerPasswordInput').value;
+            const confirmPassword = document.getElementById('registerPasswordConfirmInput').value;
+            const errorDiv = document.getElementById('registerError');
 
-    // Logout Button
-    const logoutBtn = document.getElementById('logoutButton');
-    if (logoutBtn) logoutBtn.addEventListener('click', () => {
-        clearSession();
-        currentUser = null;
-        document.getElementById('platformScreen').classList.remove('active');
-        document.getElementById('loginScreen').classList.add('active');
-    });
+            if (!username || !password || !confirmPassword) {
+                errorDiv.textContent = '⚠️ Lütfen tüm alanları doldurun!';
+                errorDiv.style.display = 'block';
+                return;
+            }
 
-    // Online PvP Button
-    const onlineBtn = document.getElementById('onlineButton');
-    if (onlineBtn) onlineBtn.addEventListener('click', () => {
-        document.getElementById('platformScreen').classList.remove('active');
-        document.getElementById('onlineScreen').classList.add('active');
-    });
+            if (password !== confirmPassword) {
+                errorDiv.textContent = '❌ Şifreler eşleşmiyor!';
+                errorDiv.style.display = 'block';
+                return;
+            }
 
-    // Back from Online
-    const backFromOnlineBtn = document.getElementById('backFromOnline');
-    if (backFromOnlineBtn) backFromOnlineBtn.addEventListener('click', () => {
-        document.getElementById('onlineScreen').classList.remove('active');
-        document.getElementById('platformScreen').classList.add('active');
-    });
+            if (!isValidUsername(username)) {
+                errorDiv.textContent = '❌ Geçersiz kullanıcı adı! Lütfen başka bir isim kullanın (3-20 karakter).';
+                errorDiv.style.display = 'block';
+                return;
+            }
 
-    // Room System Buttons
-    const createRoomBtn = document.getElementById('createRoomButton');
-    if (createRoomBtn) createRoomBtn.addEventListener('click', createRoom);
+            if (await cloudUserExists(username)) {
+                errorDiv.textContent = '❌ Bu kullanıcı adı zaten alınmış!';
+                errorDiv.style.display = 'block';
+                return;
+            }
 
-    const joinRoomBtn = document.getElementById('joinRoomButton');
-    if (joinRoomBtn) joinRoomBtn.addEventListener('click', () => {
-        const code = document.getElementById('joinRoomInput').value;
-        if (code.length >= 4) {
-            joinRoom(code);
-        } else {
-            alert('⚠️ Lütfen geçerli bir oda kodu girin!');
+            await cloudSaveUser(username, password);
+            errorDiv.textContent = '✅ Kayıt başarılı! Giriş yapabilirsiniz.';
+            errorDiv.style.color = '#10b981';
+            errorDiv.style.display = 'block';
+
+            // Auto switch to login after 2 seconds
+            setTimeout(() => {
+                document.getElementById('registerScreen').classList.remove('active');
+                document.getElementById('loginScreen').classList.add('active');
+            }, 2000);
+        });
+
+        // View Leaderboard Button
+        const viewLeaderboardBtn = document.getElementById('viewLeaderboardButton');
+        if (viewLeaderboardBtn) viewLeaderboardBtn.addEventListener('click', () => {
+            displayLeaderboard();
+            document.getElementById('platformScreen').classList.remove('active');
+            document.getElementById('leaderboardScreen').classList.add('active');
+        });
+
+        // Close Leaderboard Button
+        const closeLeaderboardBtn = document.getElementById('closeLeaderboard');
+        if (closeLeaderboardBtn) closeLeaderboardBtn.addEventListener('click', () => {
+            document.getElementById('leaderboardScreen').classList.remove('active');
+            document.getElementById('platformScreen').classList.add('active');
+        });
+
+        // View Costumes Button
+        const viewCostumesBtn = document.getElementById('viewCostumesButton');
+        if (viewCostumesBtn) viewCostumesBtn.addEventListener('click', () => {
+            displayCostumes();
+            document.getElementById('platformScreen').classList.remove('active');
+            document.getElementById('costumeScreen').classList.add('active');
+        });
+
+        // Close Costume Screen
+        const closeCostumeBtn = document.getElementById('closeCostumeScreen');
+        if (closeCostumeBtn) closeCostumeBtn.addEventListener('click', () => {
+            document.getElementById('costumeScreen').classList.remove('active');
+            document.getElementById('platformScreen').classList.add('active');
+        });
+
+        // Logout Button
+        const logoutBtn = document.getElementById('logoutButton');
+        if (logoutBtn) logoutBtn.addEventListener('click', () => {
+            clearSession();
+            currentUser = null;
+            document.getElementById('platformScreen').classList.remove('active');
+            document.getElementById('loginScreen').classList.add('active');
+        });
+
+        // Online PvP Button
+        const onlineBtn = document.getElementById('onlineButton');
+        if (onlineBtn) onlineBtn.addEventListener('click', () => {
+            document.getElementById('platformScreen').classList.remove('active');
+            document.getElementById('onlineScreen').classList.add('active');
+        });
+
+        // Back from Online
+        const backFromOnlineBtn = document.getElementById('backFromOnline');
+        if (backFromOnlineBtn) backFromOnlineBtn.addEventListener('click', () => {
+            document.getElementById('onlineScreen').classList.remove('active');
+            document.getElementById('platformScreen').classList.add('active');
+        });
+
+        // Room System Buttons
+        const createRoomBtn = document.getElementById('createRoomButton');
+        if (createRoomBtn) createRoomBtn.addEventListener('click', createRoom);
+
+        const joinRoomBtn = document.getElementById('joinRoomButton');
+        if (joinRoomBtn) joinRoomBtn.addEventListener('click', () => {
+            const code = document.getElementById('joinRoomInput').value;
+            if (code.length >= 4) {
+                joinRoom(code);
+            } else {
+                alert('⚠️ Lütfen geçerli bir oda kodu girin!');
+            }
+        });
+
+        const leaveRoomBtn = document.getElementById('leaveRoomButton');
+        if (leaveRoomBtn) leaveRoomBtn.addEventListener('click', leaveRoom);
+
+        // Ready Button
+        const readyBtn = document.getElementById('readyButton');
+        if (readyBtn) readyBtn.addEventListener('click', toggleReady);
+
+        // PvP Result - Back to Lobby
+        const pvpBackBtn = document.getElementById('pvpBackToLobby');
+        if (pvpBackBtn) pvpBackBtn.addEventListener('click', backToOnlineScreen);
+
+        // Platform Selection
+        const pcBtn = document.getElementById('pcButton');
+        if (pcBtn) pcBtn.addEventListener('click', () => {
+            platform = 'pc';
+            document.getElementById('platformScreen').classList.remove('active');
+            document.getElementById('difficultyScreen').classList.add('active');
+        });
+
+        const mobileBtn = document.getElementById('mobileButton');
+        if (mobileBtn) mobileBtn.addEventListener('click', () => {
+            platform = 'mobile';
+            document.getElementById('platformScreen').classList.remove('active');
+            document.getElementById('difficultyScreen').classList.add('active');
+        });
+
+        // Difficulty Selection
+        const easyBtn = document.getElementById('easyButton');
+        if (easyBtn) easyBtn.addEventListener('click', () => {
+            difficulty = 'easy';
+            document.getElementById('difficultyScreen').classList.remove('active');
+            document.getElementById('startScreen').classList.add('active');
+        });
+
+        const mediumBtn = document.getElementById('mediumButton');
+        if (mediumBtn) mediumBtn.addEventListener('click', () => {
+            difficulty = 'medium';
+            document.getElementById('difficultyScreen').classList.remove('active');
+            document.getElementById('startScreen').classList.add('active');
+        });
+
+        const hardBtn = document.getElementById('hardButton');
+        if (hardBtn) hardBtn.addEventListener('click', () => {
+            difficulty = 'hard';
+            document.getElementById('difficultyScreen').classList.remove('active');
+            document.getElementById('startScreen').classList.add('active');
+        });
+
+        // Start Game
+        const startBtn = document.getElementById('startButton');
+        if (startBtn) startBtn.addEventListener('click', startGame);
+
+        const restartBtn = document.getElementById('restartButton');
+        if (restartBtn) restartBtn.addEventListener('click', startGame);
+
+        const nextLvlBtn = document.getElementById('nextLevelButton');
+        if (nextLvlBtn) nextLvlBtn.addEventListener('click', nextLevel);
+
+        // Pause Menu Buttons
+        const resumeBtn = document.getElementById('resumeButton');
+        if (resumeBtn) resumeBtn.addEventListener('click', resumeGame);
+
+        const quitBtn = document.getElementById('quitButton');
+        if (quitBtn) quitBtn.addEventListener('click', quitGame);
+
+        // Game Over Quit Button
+        const quitGameBtn = document.getElementById('quitGameButton');
+        if (quitGameBtn) quitGameBtn.addEventListener('click', () => {
+            document.getElementById('gameOverScreen').classList.remove('active');
+            document.getElementById('platformScreen').classList.add('active');
+        });
+
+        // Mobile Settings Button
+        const mobileSettingsBtn = document.querySelector('#mobileSettings button');
+        if (mobileSettingsBtn) mobileSettingsBtn.addEventListener('click', pauseGame);
+
+        // Mobile Controls
+        const btnUp = document.getElementById('btnUp');
+        if (btnUp) {
+            btnUp.addEventListener('touchstart', (e) => {
+                e.preventDefault();
+                mobileControls.up = true;
+            });
+            btnUp.addEventListener('touchend', () => {
+                mobileControls.up = false;
+            });
+            btnUp.addEventListener('mousedown', () => {
+                mobileControls.up = true;
+            });
+            btnUp.addEventListener('mouseup', () => {
+                mobileControls.up = false;
+            });
         }
-    });
 
-    const leaveRoomBtn = document.getElementById('leaveRoomButton');
-    if (leaveRoomBtn) leaveRoomBtn.addEventListener('click', leaveRoom);
+        const btnDown = document.getElementById('btnDown');
+        if (btnDown) {
+            btnDown.addEventListener('touchstart', (e) => {
+                e.preventDefault();
+                mobileControls.down = true;
+            });
+            btnDown.addEventListener('touchend', () => {
+                mobileControls.down = false;
+            });
+            btnDown.addEventListener('mousedown', () => {
+                mobileControls.down = true;
+            });
+            btnDown.addEventListener('mouseup', () => {
+                mobileControls.down = false;
+            });
+        }
 
-    // Ready Button
-    const readyBtn = document.getElementById('readyButton');
-    if (readyBtn) readyBtn.addEventListener('click', toggleReady);
+        const btnShoot = document.getElementById('btnShoot');
+        if (btnShoot) {
+            btnShoot.addEventListener('touchstart', (e) => {
+                e.preventDefault();
+                mobileControls.shoot = true;
+            });
+            btnShoot.addEventListener('touchend', () => {
+                mobileControls.shoot = false;
+            });
+            btnShoot.addEventListener('mousedown', () => {
+                mobileControls.shoot = true;
+            });
+            btnShoot.addEventListener('mouseup', () => {
+                mobileControls.shoot = false;
+            });
+        }
 
-    // PvP Result - Back to Lobby
-    const pvpBackBtn = document.getElementById('pvpBackToLobby');
-    if (pvpBackBtn) pvpBackBtn.addEventListener('click', backToOnlineScreen);
-
-    // Platform Selection
-    const pcBtn = document.getElementById('pcButton');
-    if (pcBtn) pcBtn.addEventListener('click', () => {
-        platform = 'pc';
-        document.getElementById('platformScreen').classList.remove('active');
-        document.getElementById('difficultyScreen').classList.add('active');
-    });
-
-    const mobileBtn = document.getElementById('mobileButton');
-    if (mobileBtn) mobileBtn.addEventListener('click', () => {
-        platform = 'mobile';
-        document.getElementById('platformScreen').classList.remove('active');
-        document.getElementById('difficultyScreen').classList.add('active');
-    });
-
-    // Difficulty Selection
-    const easyBtn = document.getElementById('easyButton');
-    if (easyBtn) easyBtn.addEventListener('click', () => {
-        difficulty = 'easy';
-        document.getElementById('difficultyScreen').classList.remove('active');
-        document.getElementById('startScreen').classList.add('active');
-    });
-
-    const mediumBtn = document.getElementById('mediumButton');
-    if (mediumBtn) mediumBtn.addEventListener('click', () => {
-        difficulty = 'medium';
-        document.getElementById('difficultyScreen').classList.remove('active');
-        document.getElementById('startScreen').classList.add('active');
-    });
-
-    const hardBtn = document.getElementById('hardButton');
-    if (hardBtn) hardBtn.addEventListener('click', () => {
-        difficulty = 'hard';
-        document.getElementById('difficultyScreen').classList.remove('active');
-        document.getElementById('startScreen').classList.add('active');
-    });
-
-    // Start Game
-    const startBtn = document.getElementById('startButton');
-    if (startBtn) startBtn.addEventListener('click', startGame);
-
-    const restartBtn = document.getElementById('restartButton');
-    if (restartBtn) restartBtn.addEventListener('click', startGame);
-
-    const nextLvlBtn = document.getElementById('nextLevelButton');
-    if (nextLvlBtn) nextLvlBtn.addEventListener('click', nextLevel);
-
-    // Pause Menu Buttons
-    const resumeBtn = document.getElementById('resumeButton');
-    if (resumeBtn) resumeBtn.addEventListener('click', resumeGame);
-
-    const quitBtn = document.getElementById('quitButton');
-    if (quitBtn) quitBtn.addEventListener('click', quitGame);
-
-    // Game Over Quit Button
-    const quitGameBtn = document.getElementById('quitGameButton');
-    if (quitGameBtn) quitGameBtn.addEventListener('click', () => {
-        document.getElementById('gameOverScreen').classList.remove('active');
-        document.getElementById('platformScreen').classList.add('active');
-    });
-
-    // Mobile Settings Button
-    const mobileSettingsBtn = document.querySelector('#mobileSettings button');
-    if (mobileSettingsBtn) mobileSettingsBtn.addEventListener('click', pauseGame);
-
-    // Mobile Controls
-    const btnUp = document.getElementById('btnUp');
-    if (btnUp) {
-        btnUp.addEventListener('touchstart', (e) => {
-            e.preventDefault();
-            mobileControls.up = true;
-        });
-        btnUp.addEventListener('touchend', () => {
-            mobileControls.up = false;
-        });
-        btnUp.addEventListener('mousedown', () => {
-            mobileControls.up = true;
-        });
-        btnUp.addEventListener('mouseup', () => {
-            mobileControls.up = false;
-        });
+        updateUI();
+    } catch (err) {
+        console.error('[INIT] ❌ DOMContentLoaded HATA:', err);
+        alert('❌ Sayfa yüklenirken hata: ' + err.message);
     }
-
-    const btnDown = document.getElementById('btnDown');
-    if (btnDown) {
-        btnDown.addEventListener('touchstart', (e) => {
-            e.preventDefault();
-            mobileControls.down = true;
-        });
-        btnDown.addEventListener('touchend', () => {
-            mobileControls.down = false;
-        });
-        btnDown.addEventListener('mousedown', () => {
-            mobileControls.down = true;
-        });
-        btnDown.addEventListener('mouseup', () => {
-            mobileControls.down = false;
-        });
-    }
-
-    const btnShoot = document.getElementById('btnShoot');
-    if (btnShoot) {
-        btnShoot.addEventListener('touchstart', (e) => {
-            e.preventDefault();
-            mobileControls.shoot = true;
-        });
-        btnShoot.addEventListener('touchend', () => {
-            mobileControls.shoot = false;
-        });
-        btnShoot.addEventListener('mousedown', () => {
-            mobileControls.shoot = true;
-        });
-        btnShoot.addEventListener('mouseup', () => {
-            mobileControls.shoot = false;
-        });
-    }
-
-    updateUI();
 });
