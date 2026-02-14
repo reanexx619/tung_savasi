@@ -210,6 +210,12 @@ function listenToRoom(roomCode) {
             const winnerTeam = data.blueScore >= 2 ? 'blue' : 'red';
             endPvPGame(winnerTeam);
         }
+
+        // Opponent left/abandoned
+        if (data.status === 'abandoned' && gameState === 'PVP') {
+            alert('⚠️ Rakip oyundan ayrıldı!');
+            endPvPGame(myTeam); // You win!
+        }
     });
 
     // Listen for opponent shots
@@ -363,11 +369,26 @@ let pvpProjectiles = [];
 let pvpMyY = 200;
 let pvpShootCooldown = 0;
 let pvpMouseDown = false;
+let pvpKeys = { up: false, down: false, shoot: false };
+
+// PvP Keyboard Controls
+document.addEventListener('keydown', (e) => {
+    if (gameState !== 'PVP') return;
+    if (e.key === 'w' || e.key === 'W' || e.key === 'ArrowUp') pvpKeys.up = true;
+    if (e.key === 's' || e.key === 'S' || e.key === 'ArrowDown') pvpKeys.down = true;
+    if (e.key === ' ') { pvpKeys.shoot = true; e.preventDefault(); }
+});
+document.addEventListener('keyup', (e) => {
+    if (e.key === 'w' || e.key === 'W' || e.key === 'ArrowUp') pvpKeys.up = false;
+    if (e.key === 's' || e.key === 'S' || e.key === 'ArrowDown') pvpKeys.down = false;
+    if (e.key === ' ') pvpKeys.shoot = false;
+});
 
 function startPvPCanvas() {
     pvpProjectiles = [];
     pvpMyY = canvas.height / 2;
     pvpShootCooldown = 0;
+    pvpKeys = { up: false, down: false, shoot: false };
 
     cancelAnimationFrame(pvpAnimId);
     pvpAnimate();
@@ -448,25 +469,34 @@ function pvpAnimate() {
             continue;
         }
 
-        // Check hit (only check opponent hits locally, then sync)
+        // Check hit - improved hitbox detection
         if (p.team !== myTeam) {
-            const myX = myTeam === 'blue' ? 50 : canvas.width - 80;
-            if (Math.abs(p.x - myX - 30) < 40 && Math.abs(p.y - pvpMyY - 30) < 40) {
+            const myX = myTeam === 'blue' ? 80 : canvas.width - 80;
+            const myCenter = { x: myX, y: pvpMyY + 30 };
+            const dist = Math.sqrt((p.x - myCenter.x) ** 2 + (p.y - myCenter.y) ** 2);
+            if (dist < 35) {
                 pvpProjectiles.splice(i, 1);
                 takePvPDamage(10);
             }
         }
     }
 
-    // Controls - use mouse (same as single player)
+    // Controls - mouse + keyboard (W/S/ArrowKeys)
     if (gameState === 'PVP') {
-        pvpMyY = mouse.y - 30;
+        // Keyboard movement
+        const moveSpeed = 5;
+        if (pvpKeys.up) pvpMyY -= moveSpeed;
+        if (pvpKeys.down) pvpMyY += moveSpeed;
+        // Mouse movement (fallback)
+        if (!pvpKeys.up && !pvpKeys.down && mouse.y > 0) {
+            pvpMyY = mouse.y - 30;
+        }
         if (pvpMyY < 0) pvpMyY = 0;
         if (pvpMyY > canvas.height - 60) pvpMyY = canvas.height - 60;
     }
 
     if (pvpShootCooldown > 0) pvpShootCooldown--;
-    if (pvpMouseDown && pvpShootCooldown <= 0) {
+    if ((pvpMouseDown || pvpKeys.shoot) && pvpShootCooldown <= 0) {
         pvpShoot();
         pvpShootCooldown = 15;
     }
@@ -480,12 +510,12 @@ function pvpAnimate() {
 let lastPvPSync = 0;
 function syncPvPPosition() {
     const now = Date.now();
-    if (now - lastPvPSync < 100) return; // Sync every 100ms
+    if (now - lastPvPSync < 50) return; // Sync every 50ms for less lag
     lastPvPSync = now;
 
     if (!firebaseReady || !currentRoom || !myTeam) return;
     db.collection('rooms').doc(currentRoom).update({
-        [`${myTeam}.y`]: pvpMyY
+        [`${myTeam}.y`]: Math.round(pvpMyY)
     }).catch(() => { });
 }
 
@@ -599,6 +629,36 @@ async function leaveRoom() {
     document.getElementById('pvpOverlay').style.display = 'none';
     document.getElementById('roomScreen').classList.remove('active');
     document.getElementById('onlineScreen').classList.add('active');
+}
+
+async function leavePvPGame() {
+    // If host leaves during game, close room
+    // If opponent leaves, game ends
+    if (firebaseReady && currentRoom) {
+        try {
+            if (isRoomHost) {
+                await db.collection('rooms').doc(currentRoom).delete();
+            } else {
+                await db.collection('rooms').doc(currentRoom).update({
+                    'red.player': null,
+                    'red.ready': false,
+                    status: 'abandoned'
+                });
+            }
+        } catch (e) {
+            console.error('[PVP] Çıkış hatası:', e);
+        }
+    }
+    gameState = 'MENU';
+    cancelAnimationFrame(pvpAnimId);
+    if (roomUnsubscribe) { roomUnsubscribe(); roomUnsubscribe = null; }
+    currentRoom = null;
+    isRoomHost = false;
+    myTeam = null;
+    document.getElementById('pvpOverlay').style.display = 'none';
+    document.getElementById('roomScreen').classList.remove('active');
+    document.getElementById('pvpResultScreen').classList.remove('active');
+    document.getElementById('menuScreen').classList.add('active');
 }
 
 function backToOnlineScreen() {
@@ -1222,13 +1282,19 @@ class Projectile {
 }
 
 class BossProjectile {
-    constructor(x, y) {
+    constructor(x, y, targetY) {
         this.x = x;
         this.y = y;
-        this.radius = 35; // Increased
+        this.radius = 35;
         this.speed = 8;
         this.damage = 15;
         this.rotation = 0;
+        // Aim at player position
+        const dx = -canvas.width * 0.7;
+        const dy = (targetY || canvas.height / 2) - y;
+        const angle = Math.atan2(dy, dx);
+        this.vx = Math.cos(angle) * this.speed;
+        this.vy = Math.sin(angle) * this.speed;
     }
 
     draw() {
@@ -1236,7 +1302,7 @@ class BossProjectile {
         ctx.translate(this.x, this.y);
         ctx.rotate(this.rotation);
         if (images.bossProjectile.complete && images.bossProjectile.naturalWidth > 0) {
-            ctx.drawImage(images.bossProjectile, -35, -35, 70, 70); // Bigger
+            ctx.drawImage(images.bossProjectile, -35, -35, 70, 70);
         } else {
             ctx.fillStyle = 'orange';
             ctx.beginPath();
@@ -1247,7 +1313,8 @@ class BossProjectile {
     }
 
     update() {
-        this.x -= this.speed;
+        this.x += this.vx;
+        this.y += this.vy;
         this.rotation -= 0.2;
         this.draw();
     }
@@ -1320,9 +1387,9 @@ class Boss {
             if (p.x > this.x - 200 && p.x < this.x + this.width) {
                 if (Math.abs(p.y - (this.y + this.height / 2)) < 100) {
                     if (p.y < this.y + this.height / 2) {
-                        this.y += 3;
+                        this.y += 4;
                     } else {
-                        this.y -= 3;
+                        this.y -= 4;
                     }
                     dodging = true;
                 }
@@ -1330,20 +1397,28 @@ class Boss {
         }
 
         if (!dodging) {
+            // Move toward player Y position (smarter AI)
+            const playerCenterY = mouse.y;
+            const bossCenterY = this.y + this.height / 2;
+            const diff = playerCenterY - bossCenterY;
+            if (Math.abs(diff) > 30) {
+                this.y += Math.sign(diff) * 1.5;
+            }
             this.y += Math.sin(Date.now() / 500) * 1;
         }
 
         // Keep boss within bounds (important for mobile)
-        const minY = 80; // Below top UI
-        const maxY = canvas.height - this.height - 100; // Above bottom controls
+        const minY = 80;
+        const maxY = canvas.height - this.height - 100;
         if (this.y < minY) this.y = minY;
         if (this.y > maxY) this.y = maxY;
 
         this.actionTimer++;
-        if (this.actionTimer > 100 && !this.isAttacking) {
+        if (this.actionTimer > 70 && !this.isAttacking) {
             this.isAttacking = true;
             this.attackDuration = 20;
-            bossProjectiles.push(new BossProjectile(this.x, this.y + this.height / 2));
+            // Boss aims at player position
+            bossProjectiles.push(new BossProjectile(this.x, this.y + this.height / 2, mouse.y));
             playSound('shoot');
             this.actionTimer = 0;
         }
@@ -1852,13 +1927,9 @@ document.addEventListener('DOMContentLoaded', () => {
         console.log('[INIT] DOMContentLoaded başladı');
         // Initialize auth and check session
         if (initializeAuth()) {
-            // User has active session, skip login
+            // User has active session, skip login → go to platform selection
             document.getElementById('loginScreen').classList.remove('active');
             document.getElementById('platformScreen').classList.add('active');
-            document.getElementById('currentUsername').textContent = currentUser;
-            if (isMobileDevice()) {
-                platform = 'mobile';
-            }
         }
 
         // Go to Register from Login
@@ -1888,15 +1959,9 @@ document.addEventListener('DOMContentLoaded', () => {
             }
 
             if (await cloudCheckUser(username, password)) {
-                setSession(username); // Save session
+                setSession(username);
                 document.getElementById('loginScreen').classList.remove('active');
-
-                // Show platform screen or auto-detect mobile
-                if (isMobileDevice()) {
-                    platform = 'mobile';
-                }
                 document.getElementById('platformScreen').classList.add('active');
-                document.getElementById('currentUsername').textContent = username;
             } else {
                 errorDiv.textContent = '❌ Kullanıcı adı veya şifre hatalı!';
                 errorDiv.style.display = 'block';
@@ -1940,18 +2005,42 @@ document.addEventListener('DOMContentLoaded', () => {
             errorDiv.style.color = '#10b981';
             errorDiv.style.display = 'block';
 
-            // Auto switch to login after 2 seconds
             setTimeout(() => {
                 document.getElementById('registerScreen').classList.remove('active');
                 document.getElementById('loginScreen').classList.add('active');
             }, 2000);
         });
 
+        // ===== PLATFORM SELECTION (PC / Mobile) =====
+        const pcBtn = document.getElementById('pcButton');
+        if (pcBtn) pcBtn.addEventListener('click', () => {
+            platform = 'pc';
+            document.getElementById('platformScreen').classList.remove('active');
+            document.getElementById('menuScreen').classList.add('active');
+            document.getElementById('currentUsername').textContent = currentUser;
+        });
+
+        const mobileBtn = document.getElementById('mobileButton');
+        if (mobileBtn) mobileBtn.addEventListener('click', () => {
+            platform = 'mobile';
+            document.getElementById('platformScreen').classList.remove('active');
+            document.getElementById('menuScreen').classList.add('active');
+            document.getElementById('currentUsername').textContent = currentUser;
+        });
+
+        // ===== MAIN MENU BUTTONS =====
+        // Play Button → Difficulty Selection
+        const playBtn = document.getElementById('playButton');
+        if (playBtn) playBtn.addEventListener('click', () => {
+            document.getElementById('menuScreen').classList.remove('active');
+            document.getElementById('difficultyScreen').classList.add('active');
+        });
+
         // View Leaderboard Button
         const viewLeaderboardBtn = document.getElementById('viewLeaderboardButton');
         if (viewLeaderboardBtn) viewLeaderboardBtn.addEventListener('click', () => {
             displayLeaderboard();
-            document.getElementById('platformScreen').classList.remove('active');
+            document.getElementById('menuScreen').classList.remove('active');
             document.getElementById('leaderboardScreen').classList.add('active');
         });
 
@@ -1959,14 +2048,14 @@ document.addEventListener('DOMContentLoaded', () => {
         const closeLeaderboardBtn = document.getElementById('closeLeaderboard');
         if (closeLeaderboardBtn) closeLeaderboardBtn.addEventListener('click', () => {
             document.getElementById('leaderboardScreen').classList.remove('active');
-            document.getElementById('platformScreen').classList.add('active');
+            document.getElementById('menuScreen').classList.add('active');
         });
 
         // View Costumes Button
         const viewCostumesBtn = document.getElementById('viewCostumesButton');
         if (viewCostumesBtn) viewCostumesBtn.addEventListener('click', () => {
             displayCostumes();
-            document.getElementById('platformScreen').classList.remove('active');
+            document.getElementById('menuScreen').classList.remove('active');
             document.getElementById('costumeScreen').classList.add('active');
         });
 
@@ -1974,7 +2063,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const closeCostumeBtn = document.getElementById('closeCostumeScreen');
         if (closeCostumeBtn) closeCostumeBtn.addEventListener('click', () => {
             document.getElementById('costumeScreen').classList.remove('active');
-            document.getElementById('platformScreen').classList.add('active');
+            document.getElementById('menuScreen').classList.add('active');
         });
 
         // Logout Button
@@ -1982,14 +2071,14 @@ document.addEventListener('DOMContentLoaded', () => {
         if (logoutBtn) logoutBtn.addEventListener('click', () => {
             clearSession();
             currentUser = null;
-            document.getElementById('platformScreen').classList.remove('active');
+            document.getElementById('menuScreen').classList.remove('active');
             document.getElementById('loginScreen').classList.add('active');
         });
 
-        // Online PvP Button
+        // ===== ONLINE PVP BUTTONS =====
         const onlineBtn = document.getElementById('onlineButton');
         if (onlineBtn) onlineBtn.addEventListener('click', () => {
-            document.getElementById('platformScreen').classList.remove('active');
+            document.getElementById('menuScreen').classList.remove('active');
             document.getElementById('onlineScreen').classList.add('active');
         });
 
@@ -1997,7 +2086,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const backFromOnlineBtn = document.getElementById('backFromOnline');
         if (backFromOnlineBtn) backFromOnlineBtn.addEventListener('click', () => {
             document.getElementById('onlineScreen').classList.remove('active');
-            document.getElementById('platformScreen').classList.add('active');
+            document.getElementById('menuScreen').classList.add('active');
         });
 
         // Room System Buttons
@@ -2025,19 +2114,15 @@ document.addEventListener('DOMContentLoaded', () => {
         const pvpBackBtn = document.getElementById('pvpBackToLobby');
         if (pvpBackBtn) pvpBackBtn.addEventListener('click', backToOnlineScreen);
 
-        // Platform Selection
-        const pcBtn = document.getElementById('pcButton');
-        if (pcBtn) pcBtn.addEventListener('click', () => {
-            platform = 'pc';
-            document.getElementById('platformScreen').classList.remove('active');
-            document.getElementById('difficultyScreen').classList.add('active');
-        });
-
-        const mobileBtn = document.getElementById('mobileButton');
-        if (mobileBtn) mobileBtn.addEventListener('click', () => {
-            platform = 'mobile';
-            document.getElementById('platformScreen').classList.remove('active');
-            document.getElementById('difficultyScreen').classList.add('active');
+        // ===== ESC KEY HANDLER =====
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+                if (gameState === 'PVP' && currentRoom) {
+                    if (confirm('⚠️ Odadan ayrılmak istediğinize emin misiniz?')) {
+                        leavePvPGame();
+                    }
+                }
+            }
         });
 
         // Difficulty Selection
