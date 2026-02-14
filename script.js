@@ -61,7 +61,6 @@ function generateRoomCode() {
 
 async function createRoom() {
     console.log('[ROOM] createRoom çağrıldı! firebaseReady:', firebaseReady, 'currentUser:', currentUser);
-    alert('🔍 createRoom çağrıldı! Firebase: ' + firebaseReady);
     if (!firebaseReady) {
         alert('⚠️ Firebase bağlantısı yok! Online mod için Firebase gerekli.');
         return;
@@ -74,7 +73,10 @@ async function createRoom() {
     const roomCode = generateRoomCode();
     const costume = localStorage.getItem('tungkapak_selected_costume') || 'default';
 
+    console.log('[ROOM] Oda oluşturuluyor... Kod:', roomCode);
+
     try {
+        console.log('[ROOM] Firestore yazma başlıyor...');
         await db.collection('rooms').doc(roomCode).set({
             host: currentUser,
             status: 'waiting',
@@ -101,6 +103,8 @@ async function createRoom() {
             projectiles: []
         });
 
+        console.log('[ROOM] ✅ Firestore yazma BAŞARILI!');
+
         currentRoom = roomCode;
         isRoomHost = true;
         myTeam = 'blue';
@@ -112,8 +116,8 @@ async function createRoom() {
         listenToRoom(roomCode);
         console.log('[ROOM] ✅ Oda oluşturuldu:', roomCode);
     } catch (e) {
-        console.error('[ROOM] Oda oluşturma hatası:', e);
-        alert('❌ Oda oluşturulurken hata oldu! ' + e.message);
+        console.error('[ROOM] ❌ Oda oluşturma hatası:', e);
+        alert('❌ Oda oluşturulurken hata: ' + e.message);
     }
 }
 
