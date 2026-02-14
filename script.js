@@ -1,3 +1,248 @@
+// =============================================
+// 🔥 FIREBASE YAPILANDIRMASI
+// =============================================
+// ⚠️ BURAYI KENDİ FIREBASE PROJENİZİN BİLGİLERİYLE DEĞİŞTİRİN!
+const firebaseConfig = {
+    apiKey: "BURAYA_API_KEY",
+    authDomain: "BURAYA_AUTH_DOMAIN",
+    projectId: "BURAYA_PROJECT_ID",
+    storageBucket: "BURAYA_STORAGE_BUCKET",
+    messagingSenderId: "BURAYA_MESSAGING_SENDER_ID",
+    appId: "BURAYA_APP_ID"
+};
+
+// Firebase kullanılabilir mi kontrol
+let firebaseReady = false;
+let db = null;
+try {
+    if (typeof firebase !== 'undefined') {
+        firebase.initializeApp(firebaseConfig);
+        db = firebase.firestore();
+        firebaseReady = true;
+        console.log('[FIREBASE] ✅ Firebase bağlantısı kuruldu!');
+    }
+} catch (e) {
+    console.warn('[FIREBASE] ⚠️ Firebase bağlanamadı, yerel mod çalışacak:', e.message);
+}
+
+// =============================================
+// 🏠 ODA SİSTEMİ
+// =============================================
+let currentRoom = null;
+let isRoomHost = false;
+
+function generateRoomCode() {
+    const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+    let code = '';
+    for (let i = 0; i < 6; i++) {
+        code += chars.charAt(Math.floor(Math.random() * chars.length));
+    }
+    return code;
+}
+
+async function createRoom() {
+    if (!firebaseReady) {
+        alert('⚠️ Firebase bağlantısı yok! Oda sistemi için Firebase gerekli.');
+        return;
+    }
+    if (!currentUser) {
+        alert('⚠️ Önce giriş yapmalısınız!');
+        return;
+    }
+
+    const roomCode = generateRoomCode();
+    try {
+        await db.collection('rooms').doc(roomCode).set({
+            host: currentUser,
+            players: [currentUser],
+            status: 'waiting', // waiting, playing, finished
+            createdAt: firebase.firestore.FieldValue.serverTimestamp(),
+            settings: {
+                difficulty: difficulty || 'medium',
+                maxPlayers: 4
+            }
+        });
+
+        currentRoom = roomCode;
+        isRoomHost = true;
+        document.getElementById('roomCodeDisplay').textContent = roomCode;
+        document.getElementById('roomScreen').classList.add('active');
+        document.getElementById('platformScreen').classList.remove('active');
+
+        // Odayı dinle (oyuncu katılımı için)
+        listenToRoom(roomCode);
+        console.log('[ROOM] ✅ Oda oluşturuldu:', roomCode);
+    } catch (e) {
+        console.error('[ROOM] Oda oluşturma hatası:', e);
+        alert('❌ Oda oluşturulurken hata oldu!');
+    }
+}
+
+async function joinRoom(code) {
+    if (!firebaseReady) {
+        alert('⚠️ Firebase bağlantısı yok! Oda sistemi için Firebase gerekli.');
+        return;
+    }
+    if (!currentUser) {
+        alert('⚠️ Önce giriş yapmalısınız!');
+        return;
+    }
+
+    const roomCode = code.toUpperCase().trim();
+    try {
+        const roomDoc = await db.collection('rooms').doc(roomCode).get();
+        if (!roomDoc.exists) {
+            alert('❌ Oda bulunamadı! Kodu kontrol et.');
+            return;
+        }
+
+        const roomData = roomDoc.data();
+        if (roomData.status !== 'waiting') {
+            alert('❌ Bu oda zaten oyunda!');
+            return;
+        }
+        if (roomData.players.length >= roomData.settings.maxPlayers) {
+            alert('❌ Oda dolu!');
+            return;
+        }
+
+        // Odaya katıl
+        await db.collection('rooms').doc(roomCode).update({
+            players: firebase.firestore.FieldValue.arrayUnion(currentUser)
+        });
+
+        currentRoom = roomCode;
+        isRoomHost = false;
+        document.getElementById('roomCodeDisplay').textContent = roomCode;
+        document.getElementById('roomScreen').classList.add('active');
+        document.getElementById('platformScreen').classList.remove('active');
+
+        listenToRoom(roomCode);
+        console.log('[ROOM] ✅ Odaya katıldı:', roomCode);
+    } catch (e) {
+        console.error('[ROOM] Odaya katılma hatası:', e);
+        alert('❌ Odaya katılırken hata oldu!');
+    }
+}
+
+function listenToRoom(roomCode) {
+    if (!firebaseReady) return;
+    db.collection('rooms').doc(roomCode).onSnapshot((doc) => {
+        if (!doc.exists) return;
+        const data = doc.data();
+        updateRoomUI(data);
+    });
+}
+
+function updateRoomUI(roomData) {
+    const playerList = document.getElementById('roomPlayerList');
+    if (!playerList) return;
+
+    let html = '';
+    roomData.players.forEach(player => {
+        const isHost = player === roomData.host;
+        html += `<div style="padding: 10px; margin: 5px 0; background: rgba(255,255,255,0.05); 
+                             border-radius: 8px; display: flex; align-items: center; gap: 10px;">
+            <span style="color: ${isHost ? '#fbbf24' : '#10b981'}; font-weight: bold;">
+                ${isHost ? '👑' : '🎮'} ${player}
+            </span>
+            ${isHost ? '<span style="color: #fbbf24; font-size: 0.8rem;">(Host)</span>' : ''}
+        </div>`;
+    });
+    playerList.innerHTML = html;
+}
+
+async function leaveRoom() {
+    if (!firebaseReady || !currentRoom) return;
+
+    try {
+        if (isRoomHost) {
+            // Host ayrılırsa odayı sil
+            await db.collection('rooms').doc(currentRoom).delete();
+        } else {
+            // Normal oyuncu ayrılırsa listeden çıkar
+            await db.collection('rooms').doc(currentRoom).update({
+                players: firebase.firestore.FieldValue.arrayRemove(currentUser)
+            });
+        }
+    } catch (e) {
+        console.error('[ROOM] Ayrılma hatası:', e);
+    }
+
+    currentRoom = null;
+    isRoomHost = false;
+    document.getElementById('roomScreen').classList.remove('active');
+    document.getElementById('platformScreen').classList.add('active');
+}
+
+// =============================================
+// 🔐 BULUT AUTH (Firebase + localStorage fallback)
+// =============================================
+async function cloudSaveUser(username, password) {
+    if (firebaseReady) {
+        try {
+            const hashedPw = await hashPassword(password);
+            await db.collection('users').doc(username).set({
+                password: hashedPw,
+                createdAt: firebase.firestore.FieldValue.serverTimestamp()
+            });
+            console.log('[AUTH] ✅ Kullanıcı buluta kaydedildi');
+            return true;
+        } catch (e) {
+            console.error('[AUTH] Bulut kayıt hatası:', e);
+        }
+    }
+    // Fallback: localStorage
+    await saveUser(username, password);
+    return true;
+}
+
+async function cloudCheckUser(username, password) {
+    if (firebaseReady) {
+        try {
+            const doc = await db.collection('users').doc(username).get();
+            if (!doc.exists) return false;
+            const hashedPw = await hashPassword(password);
+            return doc.data().password === hashedPw;
+        } catch (e) {
+            console.error('[AUTH] Bulut kontrol hatası:', e);
+        }
+    }
+    // Fallback: localStorage
+    return await checkUser(username, password);
+}
+
+async function cloudUserExists(username) {
+    if (firebaseReady) {
+        try {
+            const doc = await db.collection('users').doc(username).get();
+            return doc.exists;
+        } catch (e) {
+            console.error('[AUTH] Kontrol hatası:', e);
+        }
+    }
+    // Fallback: localStorage
+    const users = JSON.parse(localStorage.getItem('tungkapak_users') || '{}');
+    return !!users[username];
+}
+
+async function cloudSaveScore(username, score, level) {
+    if (firebaseReady) {
+        try {
+            await db.collection('scores').add({
+                username: username,
+                score: score,
+                level: level,
+                timestamp: firebase.firestore.FieldValue.serverTimestamp()
+            });
+        } catch (e) {
+            console.error('[AUTH] Skor kaydetme hatası:', e);
+        }
+    }
+    // Also save locally
+    saveScore(username, score, level);
+}
+
 const canvas = document.getElementById('gameCanvas');
 const ctx = canvas.getContext('2d');
 
@@ -695,7 +940,7 @@ class Particle {
     update() {
         this.x += this.velocity.x;
         this.y += this.velocity.y;
-        this.alpha -= 0.03;
+        this.alpha -= 0.05; // Faster fade = less frames alive
         this.draw();
     }
 }
@@ -749,7 +994,8 @@ function shoot() {
 }
 
 function createExplosion(x, y, color) {
-    for (let i = 0; i < 10; i++) {
+    // Reduced from 10 to 5 particles for performance
+    for (let i = 0; i < 5; i++) {
         particles.push(new Particle(x, y, color));
     }
 }
@@ -961,25 +1207,26 @@ function animate(timestamp) {
 
     drawPlayer();
 
-    particles.forEach((particle, index) => {
-        if (particle.alpha <= 0) {
-            particles.splice(index, 1);
+    // Optimized: filter instead of splice in loop
+    for (let i = particles.length - 1; i >= 0; i--) {
+        if (particles[i].alpha <= 0) {
+            particles.splice(i, 1);
         } else {
-            particle.update();
+            particles[i].update();
         }
-    });
+    }
 
-    projectiles.forEach((projectile) => {
-        projectile.update();
-    });
+    for (let i = 0; i < projectiles.length; i++) {
+        projectiles[i].update();
+    }
 
-    bossProjectiles.forEach((p) => {
-        p.update();
-    });
+    for (let i = 0; i < bossProjectiles.length; i++) {
+        bossProjectiles[i].update();
+    }
 
-    enemies.forEach((enemy) => {
-        enemy.update();
-    });
+    for (let i = 0; i < enemies.length; i++) {
+        enemies[i].update();
+    }
 
     checkCollisions();
     animationId = requestAnimationFrame(animate);
@@ -1197,7 +1444,7 @@ document.addEventListener('DOMContentLoaded', () => {
             return;
         }
 
-        if (await checkUser(username, password)) {
+        if (await cloudCheckUser(username, password)) {
             setSession(username); // Save session
             document.getElementById('loginScreen').classList.remove('active');
 
@@ -1241,14 +1488,13 @@ document.addEventListener('DOMContentLoaded', () => {
             return;
         }
 
-        const users = JSON.parse(localStorage.getItem('tungkapak_users') || '{}');
-        if (users[username]) {
+        if (await cloudUserExists(username)) {
             errorDiv.textContent = '❌ Bu kullanıcı adı zaten alınmış!';
             errorDiv.style.display = 'block';
             return;
         }
 
-        await saveUser(username, password);
+        await cloudSaveUser(username, password);
         errorDiv.textContent = '✅ Kayıt başarılı! Giriş yapabilirsiniz.';
         errorDiv.style.color = '#10b981';
         errorDiv.style.display = 'block';
@@ -1298,6 +1544,23 @@ document.addEventListener('DOMContentLoaded', () => {
         document.getElementById('platformScreen').classList.remove('active');
         document.getElementById('loginScreen').classList.add('active');
     });
+
+    // Room System Buttons
+    const createRoomBtn = document.getElementById('createRoomButton');
+    if (createRoomBtn) createRoomBtn.addEventListener('click', createRoom);
+
+    const joinRoomBtn = document.getElementById('joinRoomButton');
+    if (joinRoomBtn) joinRoomBtn.addEventListener('click', () => {
+        const code = document.getElementById('joinRoomInput').value;
+        if (code.length >= 4) {
+            joinRoom(code);
+        } else {
+            alert('⚠️ Lütfen geçerli bir oda kodu girin!');
+        }
+    });
+
+    const leaveRoomBtn = document.getElementById('leaveRoomButton');
+    if (leaveRoomBtn) leaveRoomBtn.addEventListener('click', leaveRoom);
 
     // Platform Selection
     const pcBtn = document.getElementById('pcButton');
