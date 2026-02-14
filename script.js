@@ -417,15 +417,30 @@ function pvpAnimate() {
         ctx.fillText(pvpState.redPlayer || 'Kırmızı', canvas.width - 50, redY - 10);
     }
 
-    // Draw & update projectiles
+    // Draw & update projectiles (kapak görseli ile)
     for (let i = pvpProjectiles.length - 1; i >= 0; i--) {
         const p = pvpProjectiles[i];
         p.x += p.vx;
+        p.rotation = (p.rotation || 0) + 0.15;
 
-        ctx.beginPath();
-        ctx.arc(p.x, p.y, 8, 0, Math.PI * 2);
-        ctx.fillStyle = p.team === 'blue' ? '#3b82f6' : '#ef4444';
-        ctx.fill();
+        // Kapak görseli çiz
+        const projCostume = p.team === 'blue' ? pvpState.blueCostume : pvpState.redCostume;
+        const projImgKey = (costumes[projCostume] || costumes.default).projectileImage;
+        const projImg = images[projImgKey];
+
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.rotation);
+        if (projImg && projImg.complete && projImg.naturalWidth > 0) {
+            ctx.drawImage(projImg, -15, -15, 30, 30);
+        } else {
+            // Fallback: daire çiz
+            ctx.beginPath();
+            ctx.arc(0, 0, 8, 0, Math.PI * 2);
+            ctx.fillStyle = p.team === 'blue' ? '#3b82f6' : '#ef4444';
+            ctx.fill();
+        }
+        ctx.restore();
 
         // Remove if off screen
         if (p.x < 0 || p.x > canvas.width) {
@@ -483,7 +498,8 @@ function pvpShoot() {
         x: startX,
         y: pvpMyY + 30,
         vx: vx,
-        team: myTeam
+        team: myTeam,
+        rotation: 0
     });
 
     // Sync projectile to Firebase
@@ -1838,12 +1854,10 @@ document.addEventListener('DOMContentLoaded', () => {
         if (initializeAuth()) {
             // User has active session, skip login
             document.getElementById('loginScreen').classList.remove('active');
+            document.getElementById('platformScreen').classList.add('active');
+            document.getElementById('currentUsername').textContent = currentUser;
             if (isMobileDevice()) {
                 platform = 'mobile';
-                document.getElementById('difficultyScreen').classList.add('active');
-            } else {
-                document.getElementById('platformScreen').classList.add('active');
-                document.getElementById('currentUsername').textContent = currentUser;
             }
         }
 
@@ -1880,11 +1894,9 @@ document.addEventListener('DOMContentLoaded', () => {
                 // Show platform screen or auto-detect mobile
                 if (isMobileDevice()) {
                     platform = 'mobile';
-                    document.getElementById('difficultyScreen').classList.add('active');
-                } else {
-                    document.getElementById('platformScreen').classList.add('active');
-                    document.getElementById('currentUsername').textContent = username;
                 }
+                document.getElementById('platformScreen').classList.add('active');
+                document.getElementById('currentUsername').textContent = username;
             } else {
                 errorDiv.textContent = '❌ Kullanıcı adı veya şifre hatalı!';
                 errorDiv.style.display = 'block';
