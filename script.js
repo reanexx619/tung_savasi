@@ -3,12 +3,12 @@
 // =============================================
 // ⚠️ BURAYI KENDİ FIREBASE PROJENİZİN BİLGİLERİYLE DEĞİŞTİRİN!
 const firebaseConfig = {
-    apiKey: "BURAYA_API_KEY",
-    authDomain: "BURAYA_AUTH_DOMAIN",
-    projectId: "BURAYA_PROJECT_ID",
-    storageBucket: "BURAYA_STORAGE_BUCKET",
-    messagingSenderId: "BURAYA_MESSAGING_SENDER_ID",
-    appId: "BURAYA_APP_ID"
+    apiKey: "AIzaSyCh-zmXNIMGKOCOLrEsFoORrjS-zZ818nE",
+    authDomain: "tung-kapak-savasi.firebaseapp.com",
+    projectId: "tung-kapak-savasi",
+    storageBucket: "tung-kapak-savasi.firebasestorage.app",
+    messagingSenderId: "52326563209",
+    appId: "1:52326563209:web:63703a96ab94a0453b7558"
 };
 
 // Firebase kullanılabilir mi kontrol
