@@ -28,8 +28,27 @@ try {
 // =============================================
 // 🏠 ODA SİSTEMİ
 // =============================================
+// 🏠 ODA SİSTEMİ + PVP
+// =============================================
 let currentRoom = null;
 let isRoomHost = false;
+let myTeam = null; // 'blue' or 'red'
+let roomUnsubscribe = null; // Firestore listener
+let pvpState = {
+    round: 1,
+    maxRounds: 3,
+    blueScore: 0,
+    redScore: 0,
+    blueHealth: 100,
+    redHealth: 100,
+    bluePlayer: null,
+    redPlayer: null,
+    blueReady: false,
+    redReady: false,
+    blueCostume: 'default',
+    redCostume: 'default',
+    status: 'waiting' // waiting, playing, roundEnd, finished
+};
 
 function generateRoomCode() {
     const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
@@ -42,7 +61,7 @@ function generateRoomCode() {
 
 async function createRoom() {
     if (!firebaseReady) {
-        alert('⚠️ Firebase bağlantısı yok! Oda sistemi için Firebase gerekli.');
+        alert('⚠️ Firebase bağlantısı yok! Online mod için Firebase gerekli.');
         return;
     }
     if (!currentUser) {
@@ -51,36 +70,54 @@ async function createRoom() {
     }
 
     const roomCode = generateRoomCode();
+    const costume = localStorage.getItem('tungkapak_selected_costume') || 'default';
+
     try {
         await db.collection('rooms').doc(roomCode).set({
             host: currentUser,
-            players: [currentUser],
-            status: 'waiting', // waiting, playing, finished
+            status: 'waiting',
             createdAt: firebase.firestore.FieldValue.serverTimestamp(),
-            settings: {
-                difficulty: difficulty || 'medium',
-                maxPlayers: 4
-            }
+            blue: {
+                player: currentUser,
+                ready: false,
+                costume: costume,
+                health: 100,
+                y: 200,
+                shooting: false
+            },
+            red: {
+                player: null,
+                ready: false,
+                costume: 'default',
+                health: 100,
+                y: 200,
+                shooting: false
+            },
+            round: 1,
+            blueScore: 0,
+            redScore: 0,
+            projectiles: []
         });
 
         currentRoom = roomCode;
         isRoomHost = true;
-        document.getElementById('roomCodeDisplay').textContent = roomCode;
-        document.getElementById('roomScreen').classList.add('active');
-        document.getElementById('platformScreen').classList.remove('active');
+        myTeam = 'blue';
 
-        // Odayı dinle (oyuncu katılımı için)
+        document.getElementById('roomCodeDisplay').textContent = roomCode;
+        document.getElementById('onlineScreen').classList.remove('active');
+        document.getElementById('roomScreen').classList.add('active');
+
         listenToRoom(roomCode);
         console.log('[ROOM] ✅ Oda oluşturuldu:', roomCode);
     } catch (e) {
         console.error('[ROOM] Oda oluşturma hatası:', e);
-        alert('❌ Oda oluşturulurken hata oldu!');
+        alert('❌ Oda oluşturulurken hata oldu! ' + e.message);
     }
 }
 
 async function joinRoom(code) {
     if (!firebaseReady) {
-        alert('⚠️ Firebase bağlantısı yok! Oda sistemi için Firebase gerekli.');
+        alert('⚠️ Firebase bağlantısı yok! Online mod için Firebase gerekli.');
         return;
     }
     if (!currentUser) {
@@ -101,78 +138,456 @@ async function joinRoom(code) {
             alert('❌ Bu oda zaten oyunda!');
             return;
         }
-        if (roomData.players.length >= roomData.settings.maxPlayers) {
-            alert('❌ Oda dolu!');
+        if (roomData.red.player !== null) {
+            alert('❌ Oda dolu! (2/2)');
             return;
         }
 
-        // Odaya katıl
+        const costume = localStorage.getItem('tungkapak_selected_costume') || 'default';
+
         await db.collection('rooms').doc(roomCode).update({
-            players: firebase.firestore.FieldValue.arrayUnion(currentUser)
+            'red.player': currentUser,
+            'red.costume': costume
         });
 
         currentRoom = roomCode;
         isRoomHost = false;
+        myTeam = 'red';
+
         document.getElementById('roomCodeDisplay').textContent = roomCode;
+        document.getElementById('onlineScreen').classList.remove('active');
         document.getElementById('roomScreen').classList.add('active');
-        document.getElementById('platformScreen').classList.remove('active');
 
         listenToRoom(roomCode);
         console.log('[ROOM] ✅ Odaya katıldı:', roomCode);
     } catch (e) {
         console.error('[ROOM] Odaya katılma hatası:', e);
-        alert('❌ Odaya katılırken hata oldu!');
+        alert('❌ Odaya katılırken hata oldu! ' + e.message);
     }
 }
 
 function listenToRoom(roomCode) {
     if (!firebaseReady) return;
-    db.collection('rooms').doc(roomCode).onSnapshot((doc) => {
-        if (!doc.exists) return;
+    if (roomUnsubscribe) roomUnsubscribe();
+
+    roomUnsubscribe = db.collection('rooms').doc(roomCode).onSnapshot((doc) => {
+        if (!doc.exists) {
+            alert('⚠️ Oda silindi!');
+            backToOnlineScreen();
+            return;
+        }
         const data = doc.data();
-        updateRoomUI(data);
+        updateLobbyUI(data);
+
+        // Check if both ready → start game
+        if (data.status === 'playing' && gameState !== 'PVP') {
+            startPvPGame(data);
+        }
+
+        // Update PvP state during game
+        if (data.status === 'playing' || data.status === 'roundEnd') {
+            pvpState.blueHealth = data.blue.health;
+            pvpState.redHealth = data.red.health;
+            pvpState.blueScore = data.blueScore;
+            pvpState.redScore = data.redScore;
+            pvpState.round = data.round;
+
+            // Track opponent Y position
+            const opponentTeam = myTeam === 'blue' ? 'red' : 'blue';
+            pvpState.opponentY = data[opponentTeam].y || canvas.height / 2;
+
+            updatePvPOverlay();
+        }
+
+        // Game finished
+        if (data.status === 'finished' && gameState === 'PVP') {
+            const winnerTeam = data.blueScore >= 2 ? 'blue' : 'red';
+            endPvPGame(winnerTeam);
+        }
     });
+
+    // Listen for opponent shots
+    db.collection('rooms').doc(roomCode).collection('shots')
+        .orderBy('timestamp', 'desc')
+        .limit(1)
+        .onSnapshot((snapshot) => {
+            snapshot.docChanges().forEach((change) => {
+                if (change.type === 'added' && gameState === 'PVP') {
+                    const shot = change.doc.data();
+                    if (shot.team !== myTeam) {
+                        // Add opponent's shot to our projectile list
+                        pvpProjectiles.push({
+                            x: shot.x,
+                            y: shot.y,
+                            vx: shot.vx,
+                            team: shot.team
+                        });
+                    }
+                }
+            });
+        });
 }
 
-function updateRoomUI(roomData) {
-    const playerList = document.getElementById('roomPlayerList');
-    if (!playerList) return;
+function updateLobbyUI(roomData) {
+    // Blue Team Slot
+    const blueSlot = document.getElementById('blueTeamSlot');
+    if (blueSlot) {
+        if (roomData.blue.player) {
+            const costumeImg = costumes[roomData.blue.costume] || costumes.default;
+            blueSlot.innerHTML = `
+                <div style="text-align: center;">
+                    <img src="resimler/${costumeImg.playerImage}.png" 
+                         style="width: 50px; height: 50px; object-fit: contain;" 
+                         onerror="this.style.display='none'">
+                    <div style="color: #3b82f6; font-weight: bold; margin-top: 5px;">${roomData.blue.player}</div>
+                    <div style="color: ${roomData.blue.ready ? '#10b981' : '#f59e0b'}; font-size: 0.85rem; margin-top: 3px;">
+                        ${roomData.blue.ready ? '✅ Hazır' : '⏳ Bekleniyor'}
+                    </div>
+                </div>`;
+        } else {
+            blueSlot.innerHTML = '<span style="color: #555;">Bekleniyor...</span>';
+        }
+    }
 
-    let html = '';
-    roomData.players.forEach(player => {
-        const isHost = player === roomData.host;
-        html += `<div style="padding: 10px; margin: 5px 0; background: rgba(255,255,255,0.05); 
-                             border-radius: 8px; display: flex; align-items: center; gap: 10px;">
-            <span style="color: ${isHost ? '#fbbf24' : '#10b981'}; font-weight: bold;">
-                ${isHost ? '👑' : '🎮'} ${player}
-            </span>
-            ${isHost ? '<span style="color: #fbbf24; font-size: 0.8rem;">(Host)</span>' : ''}
-        </div>`;
-    });
-    playerList.innerHTML = html;
+    // Red Team Slot
+    const redSlot = document.getElementById('redTeamSlot');
+    if (redSlot) {
+        if (roomData.red.player) {
+            const costumeImg = costumes[roomData.red.costume] || costumes.default;
+            redSlot.innerHTML = `
+                <div style="text-align: center;">
+                    <img src="resimler/${costumeImg.playerImage}.png" 
+                         style="width: 50px; height: 50px; object-fit: contain;" 
+                         onerror="this.style.display='none'">
+                    <div style="color: #ef4444; font-weight: bold; margin-top: 5px;">${roomData.red.player}</div>
+                    <div style="color: ${roomData.red.ready ? '#10b981' : '#f59e0b'}; font-size: 0.85rem; margin-top: 3px;">
+                        ${roomData.red.ready ? '✅ Hazır' : '⏳ Bekleniyor'}
+                    </div>
+                </div>`;
+        } else {
+            redSlot.innerHTML = '<span style="color: #555;">Bekleniyor...</span>';
+        }
+    }
+
+    // Update ready button text
+    const readyBtn = document.getElementById('readyButton');
+    if (readyBtn) {
+        const myReady = myTeam === 'blue' ? roomData.blue.ready : roomData.red.ready;
+        if (myReady) {
+            readyBtn.textContent = '⏳ Hazır Bekleniyor...';
+            readyBtn.style.background = 'linear-gradient(135deg, #6b7280, #4b5563)';
+        } else {
+            readyBtn.textContent = '✅ HAZIRIM';
+            readyBtn.style.background = 'linear-gradient(135deg, #10b981, #059669)';
+        }
+    }
 }
 
-async function leaveRoom() {
-    if (!firebaseReady || !currentRoom) return;
+async function toggleReady() {
+    if (!firebaseReady || !currentRoom || !myTeam) return;
 
     try {
-        if (isRoomHost) {
-            // Host ayrılırsa odayı sil
-            await db.collection('rooms').doc(currentRoom).delete();
-        } else {
-            // Normal oyuncu ayrılırsa listeden çıkar
+        const doc = await db.collection('rooms').doc(currentRoom).get();
+        if (!doc.exists) return;
+        const data = doc.data();
+
+        const currentReady = myTeam === 'blue' ? data.blue.ready : data.red.ready;
+        const newReady = !currentReady;
+
+        await db.collection('rooms').doc(currentRoom).update({
+            [`${myTeam}.ready`]: newReady
+        });
+
+        // Check if both ready → start the game
+        const otherTeam = myTeam === 'blue' ? 'red' : 'blue';
+        const otherReady = data[otherTeam].ready;
+
+        if (newReady && otherReady && data[otherTeam].player) {
             await db.collection('rooms').doc(currentRoom).update({
-                players: firebase.firestore.FieldValue.arrayRemove(currentUser)
+                status: 'playing',
+                round: 1,
+                blueScore: 0,
+                redScore: 0,
+                'blue.health': 100,
+                'red.health': 100
             });
         }
     } catch (e) {
-        console.error('[ROOM] Ayrılma hatası:', e);
+        console.error('[ROOM] Hazır durumu hatası:', e);
+    }
+}
+
+function startPvPGame(roomData) {
+    // Hide lobby, show game
+    document.getElementById('roomScreen').classList.remove('active');
+    document.getElementById('pvpOverlay').style.display = 'block';
+
+    pvpState.bluePlayer = roomData.blue.player;
+    pvpState.redPlayer = roomData.red.player;
+    pvpState.blueCostume = roomData.blue.costume;
+    pvpState.redCostume = roomData.red.costume;
+
+    document.getElementById('pvpBlueNameDisplay').textContent = pvpState.bluePlayer;
+    document.getElementById('pvpRedNameDisplay').textContent = pvpState.redPlayer;
+
+    // Start PvP canvas game
+    gameState = 'PVP';
+    pvpState.status = 'playing';
+    startPvPCanvas();
+}
+
+function updatePvPOverlay() {
+    const blueBar = document.getElementById('pvpBlueHealthBar');
+    const redBar = document.getElementById('pvpRedHealthBar');
+    if (blueBar) blueBar.style.width = Math.max(0, pvpState.blueHealth) + '%';
+    if (redBar) redBar.style.width = Math.max(0, pvpState.redHealth) + '%';
+
+    const blueScoreEl = document.getElementById('pvpBlueScore');
+    const redScoreEl = document.getElementById('pvpRedScore');
+    if (blueScoreEl) blueScoreEl.textContent = pvpState.blueScore;
+    if (redScoreEl) redScoreEl.textContent = pvpState.redScore;
+
+    const roundEl = document.getElementById('pvpRoundDisplay');
+    if (roundEl) roundEl.textContent = `Tur ${pvpState.round}/${pvpState.maxRounds}`;
+}
+
+// PvP Canvas Game
+let pvpAnimId = null;
+let pvpProjectiles = [];
+let pvpMyY = 200;
+let pvpShootCooldown = 0;
+let pvpMouseDown = false;
+
+function startPvPCanvas() {
+    pvpProjectiles = [];
+    pvpMyY = canvas.height / 2;
+    pvpShootCooldown = 0;
+
+    cancelAnimationFrame(pvpAnimId);
+    pvpAnimate();
+}
+
+function pvpAnimate() {
+    if (gameState !== 'PVP') return;
+
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    // Draw arena background
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    // Center divider
+    ctx.strokeStyle = 'rgba(255,255,255,0.1)';
+    ctx.setLineDash([10, 10]);
+    ctx.beginPath();
+    ctx.moveTo(canvas.width / 2, 0);
+    ctx.lineTo(canvas.width / 2, canvas.height);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Draw blue player (left side)
+    const blueImg = images[costumes[pvpState.blueCostume]?.playerImage || 'normal_tung'];
+    if (blueImg && blueImg.complete) {
+        const blueY = myTeam === 'blue' ? pvpMyY : (pvpState.opponentY || canvas.height / 2);
+        ctx.drawImage(blueImg, 50, blueY, 60, 60);
+        ctx.fillStyle = '#3b82f6';
+        ctx.font = '12px Outfit';
+        ctx.textAlign = 'center';
+        ctx.fillText(pvpState.bluePlayer || 'Mavi', 80, blueY - 10);
     }
 
+    // Draw red player (right side) - flipped
+    const redImg = images[costumes[pvpState.redCostume]?.playerImage || 'normal_tung'];
+    if (redImg && redImg.complete) {
+        const redY = myTeam === 'red' ? pvpMyY : (pvpState.opponentY || canvas.height / 2);
+        ctx.save();
+        ctx.translate(canvas.width - 50, redY + 30);
+        ctx.scale(-1, 1);
+        ctx.drawImage(redImg, -30, -30, 60, 60);
+        ctx.restore();
+        ctx.fillStyle = '#ef4444';
+        ctx.font = '12px Outfit';
+        ctx.textAlign = 'center';
+        ctx.fillText(pvpState.redPlayer || 'Kırmızı', canvas.width - 50, redY - 10);
+    }
+
+    // Draw & update projectiles
+    for (let i = pvpProjectiles.length - 1; i >= 0; i--) {
+        const p = pvpProjectiles[i];
+        p.x += p.vx;
+
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, 8, 0, Math.PI * 2);
+        ctx.fillStyle = p.team === 'blue' ? '#3b82f6' : '#ef4444';
+        ctx.fill();
+
+        // Remove if off screen
+        if (p.x < 0 || p.x > canvas.width) {
+            pvpProjectiles.splice(i, 1);
+            continue;
+        }
+
+        // Check hit (only check opponent hits locally, then sync)
+        if (p.team !== myTeam) {
+            const myX = myTeam === 'blue' ? 50 : canvas.width - 80;
+            if (Math.abs(p.x - myX - 30) < 40 && Math.abs(p.y - pvpMyY - 30) < 40) {
+                pvpProjectiles.splice(i, 1);
+                takePvPDamage(10);
+            }
+        }
+    }
+
+    // Controls - use mouse (same as single player)
+    if (gameState === 'PVP') {
+        pvpMyY = mouse.y - 30;
+        if (pvpMyY < 0) pvpMyY = 0;
+        if (pvpMyY > canvas.height - 60) pvpMyY = canvas.height - 60;
+    }
+
+    if (pvpShootCooldown > 0) pvpShootCooldown--;
+    if (pvpMouseDown && pvpShootCooldown <= 0) {
+        pvpShoot();
+        pvpShootCooldown = 15;
+    }
+
+    // Sync position to Firebase
+    syncPvPPosition();
+
+    pvpAnimId = requestAnimationFrame(pvpAnimate);
+}
+
+let lastPvPSync = 0;
+function syncPvPPosition() {
+    const now = Date.now();
+    if (now - lastPvPSync < 100) return; // Sync every 100ms
+    lastPvPSync = now;
+
+    if (!firebaseReady || !currentRoom || !myTeam) return;
+    db.collection('rooms').doc(currentRoom).update({
+        [`${myTeam}.y`]: pvpMyY
+    }).catch(() => { });
+}
+
+function pvpShoot() {
+    const isBlue = myTeam === 'blue';
+    const startX = isBlue ? 110 : canvas.width - 110;
+    const vx = isBlue ? 8 : -8;
+
+    pvpProjectiles.push({
+        x: startX,
+        y: pvpMyY + 30,
+        vx: vx,
+        team: myTeam
+    });
+
+    // Sync projectile to Firebase
+    if (firebaseReady && currentRoom) {
+        db.collection('rooms').doc(currentRoom).collection('shots').add({
+            x: startX,
+            y: pvpMyY + 30,
+            vx: vx,
+            team: myTeam,
+            timestamp: Date.now()
+        }).catch(() => { });
+    }
+
+    playSound('shoot');
+}
+
+async function takePvPDamage(amount) {
+    if (!firebaseReady || !currentRoom || !myTeam) return;
+
+    try {
+        const doc = await db.collection('rooms').doc(currentRoom).get();
+        if (!doc.exists) return;
+        const data = doc.data();
+
+        const newHealth = Math.max(0, data[myTeam].health - amount);
+        await db.collection('rooms').doc(currentRoom).update({
+            [`${myTeam}.health`]: newHealth
+        });
+
+        if (newHealth <= 0) {
+            // This team lost the round
+            const winnerTeam = myTeam === 'blue' ? 'red' : 'blue';
+            const scoreField = winnerTeam === 'blue' ? 'blueScore' : 'redScore';
+            const newScore = data[scoreField] + 1;
+
+            if (newScore >= 2) {
+                // Game over - winner found
+                await db.collection('rooms').doc(currentRoom).update({
+                    [scoreField]: newScore,
+                    status: 'finished'
+                });
+                endPvPGame(winnerTeam);
+            } else {
+                // Next round
+                await db.collection('rooms').doc(currentRoom).update({
+                    [scoreField]: newScore,
+                    round: data.round + 1,
+                    'blue.health': 100,
+                    'red.health': 100,
+                    status: 'playing'
+                });
+            }
+        }
+    } catch (e) {
+        console.error('[PVP] Hasar hatası:', e);
+    }
+}
+
+function endPvPGame(winnerTeam) {
+    gameState = 'MENU';
+    cancelAnimationFrame(pvpAnimId);
+    document.getElementById('pvpOverlay').style.display = 'none';
+
+    const isWinner = winnerTeam === myTeam;
+    document.getElementById('pvpResultTitle').textContent = isWinner ? '🏆 KAZANDIN!' : '💀 KAYBETTİN!';
+    document.getElementById('pvpResultTitle').style.color = isWinner ? '#fbbf24' : '#ef4444';
+    document.getElementById('pvpResultScore').textContent = `${pvpState.blueScore} - ${pvpState.redScore}`;
+    document.getElementById('pvpResultScreen').classList.add('active');
+}
+
+async function leaveRoom() {
+    if (roomUnsubscribe) {
+        roomUnsubscribe();
+        roomUnsubscribe = null;
+    }
+
+    if (firebaseReady && currentRoom) {
+        try {
+            if (isRoomHost) {
+                await db.collection('rooms').doc(currentRoom).delete();
+            } else {
+                await db.collection('rooms').doc(currentRoom).update({
+                    'red.player': null,
+                    'red.ready': false
+                });
+            }
+        } catch (e) {
+            console.error('[ROOM] Ayrılma hatası:', e);
+        }
+    }
+
+    gameState = 'MENU';
+    cancelAnimationFrame(pvpAnimId);
     currentRoom = null;
     isRoomHost = false;
+    myTeam = null;
+    document.getElementById('pvpOverlay').style.display = 'none';
     document.getElementById('roomScreen').classList.remove('active');
-    document.getElementById('platformScreen').classList.add('active');
+    document.getElementById('onlineScreen').classList.add('active');
+}
+
+function backToOnlineScreen() {
+    currentRoom = null;
+    isRoomHost = false;
+    myTeam = null;
+    if (roomUnsubscribe) { roomUnsubscribe(); roomUnsubscribe = null; }
+    document.getElementById('roomScreen').classList.remove('active');
+    document.getElementById('pvpResultScreen').classList.remove('active');
+    document.getElementById('pvpOverlay').style.display = 'none';
+    document.getElementById('onlineScreen').classList.add('active');
 }
 
 // =============================================
@@ -709,6 +1124,12 @@ window.addEventListener('mousedown', () => {
     if (gameState === 'PLAYING' && platform === 'pc') {
         shoot();
     }
+    if (gameState === 'PVP') {
+        pvpMouseDown = true;
+    }
+});
+window.addEventListener('mouseup', () => {
+    pvpMouseDown = false;
 });
 
 // ESC Key for Pause
@@ -1545,6 +1966,20 @@ document.addEventListener('DOMContentLoaded', () => {
         document.getElementById('loginScreen').classList.add('active');
     });
 
+    // Online PvP Button
+    const onlineBtn = document.getElementById('onlineButton');
+    if (onlineBtn) onlineBtn.addEventListener('click', () => {
+        document.getElementById('platformScreen').classList.remove('active');
+        document.getElementById('onlineScreen').classList.add('active');
+    });
+
+    // Back from Online
+    const backFromOnlineBtn = document.getElementById('backFromOnline');
+    if (backFromOnlineBtn) backFromOnlineBtn.addEventListener('click', () => {
+        document.getElementById('onlineScreen').classList.remove('active');
+        document.getElementById('platformScreen').classList.add('active');
+    });
+
     // Room System Buttons
     const createRoomBtn = document.getElementById('createRoomButton');
     if (createRoomBtn) createRoomBtn.addEventListener('click', createRoom);
@@ -1561,6 +1996,14 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const leaveRoomBtn = document.getElementById('leaveRoomButton');
     if (leaveRoomBtn) leaveRoomBtn.addEventListener('click', leaveRoom);
+
+    // Ready Button
+    const readyBtn = document.getElementById('readyButton');
+    if (readyBtn) readyBtn.addEventListener('click', toggleReady);
+
+    // PvP Result - Back to Lobby
+    const pvpBackBtn = document.getElementById('pvpBackToLobby');
+    if (pvpBackBtn) pvpBackBtn.addEventListener('click', backToOnlineScreen);
 
     // Platform Selection
     const pcBtn = document.getElementById('pcButton');
