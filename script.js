@@ -183,20 +183,15 @@ function listenToRoom(roomCode) {
             return;
         }
         const data = doc.data();
-        updateLobbyUI(data);
+        if (!data || !data.blue || !data.red) return;
 
-        // Check if both ready → start game
-        if (data.status === 'playing' && gameState !== 'PVP') {
-            startPvPGame(data);
-        }
-
-        // Update PvP state during game
-        if (data.status === 'playing' || data.status === 'roundEnd') {
-            pvpState.blueHealth = data.blue.health;
-            pvpState.redHealth = data.red.health;
-            pvpState.blueScore = data.blueScore;
-            pvpState.redScore = data.redScore;
-            pvpState.round = data.round;
+        // PRIORITY: Update PvP health/position FIRST (most important during gameplay)
+        if (gameState === 'PVP' && (data.status === 'playing' || data.status === 'roundEnd')) {
+            pvpState.blueHealth = data.blue.health !== undefined ? data.blue.health : pvpState.blueHealth;
+            pvpState.redHealth = data.red.health !== undefined ? data.red.health : pvpState.redHealth;
+            pvpState.blueScore = data.blueScore || 0;
+            pvpState.redScore = data.redScore || 0;
+            pvpState.round = data.round || 1;
 
             // Track opponent Y position (stored as ratio 0-1, convert to pixels)
             const opponentTeam = myTeam === 'blue' ? 'red' : 'blue';
@@ -204,6 +199,14 @@ function listenToRoom(roomCode) {
             pvpState.opponentY = (opYRatio !== undefined && opYRatio !== null) ? opYRatio * canvas.height : canvas.height / 2;
 
             updatePvPOverlay();
+        }
+
+        // Update lobby UI (wrapped in try-catch to prevent errors from blocking health updates)
+        try { updateLobbyUI(data); } catch (e) { console.warn('[ROOM] Lobby UI error:', e); }
+
+        // Check if both ready → start game
+        if (data.status === 'playing' && gameState !== 'PVP') {
+            startPvPGame(data);
         }
 
         // Game finished
