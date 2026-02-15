@@ -218,21 +218,26 @@ function listenToRoom(roomCode) {
         }
     });
 
-    // Listen for opponent shots
+    // Listen for opponent shots - get ALL new shots
+    let shotListenerInitialized = false;
     db.collection('rooms').doc(roomCode).collection('shots')
-        .orderBy('timestamp', 'desc')
-        .limit(1)
+        .orderBy('timestamp', 'asc')
         .onSnapshot((snapshot) => {
+            // Skip initial load to avoid replaying old shots
+            if (!shotListenerInitialized) {
+                shotListenerInitialized = true;
+                return;
+            }
             snapshot.docChanges().forEach((change) => {
                 if (change.type === 'added' && gameState === 'PVP') {
                     const shot = change.doc.data();
                     if (shot.team !== myTeam) {
-                        // Add opponent's shot to our projectile list
                         pvpProjectiles.push({
                             x: shot.x,
                             y: shot.y,
                             vx: shot.vx,
-                            team: shot.team
+                            team: shot.team,
+                            rotation: 0
                         });
                     }
                 }
@@ -371,6 +376,7 @@ function updatePvPOverlay() {
 // PvP Canvas Game
 let pvpAnimId = null;
 let pvpProjectiles = [];
+let pvpHitEffects = [];
 let pvpMyY = 200;
 let pvpShootCooldown = 0;
 let pvpMouseDown = false;
@@ -411,6 +417,17 @@ function pvpAnimate() {
     // Draw arena background
     ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    // Draw hit effects
+    for (let i = pvpHitEffects.length - 1; i >= 0; i--) {
+        const fx = pvpHitEffects[i];
+        ctx.beginPath();
+        ctx.arc(fx.x, fx.y, 20 * (1 - fx.alpha + 0.5), 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(255, 200, 0, ${fx.alpha})`;
+        ctx.fill();
+        fx.alpha -= 0.05;
+        if (fx.alpha <= 0) pvpHitEffects.splice(i, 1);
+    }
 
     // Center divider
     ctx.strokeStyle = 'rgba(255,255,255,0.1)';
@@ -478,40 +495,59 @@ function pvpAnimate() {
             continue;
         }
 
-        // Check hit - improved hitbox detection
+        // Check hit on ME (opponent's shots hitting me)
         if (p.team !== myTeam) {
             const myX = myTeam === 'blue' ? 80 : canvas.width - 80;
             const myCenter = { x: myX, y: pvpMyY + 30 };
             const dist = Math.sqrt((p.x - myCenter.x) ** 2 + (p.y - myCenter.y) ** 2);
-            if (dist < 35) {
+            if (dist < 45) {
                 pvpProjectiles.splice(i, 1);
                 takePvPDamage(10);
+                continue;
+            }
+        }
+
+        // Visual hit check on OPPONENT (my shots hitting them - visual only)
+        if (p.team === myTeam) {
+            const opX = myTeam === 'blue' ? canvas.width - 80 : 80;
+            const opY = (pvpState.opponentY || canvas.height / 2) + 30;
+            const dist = Math.sqrt((p.x - opX) ** 2 + (p.y - opY) ** 2);
+            if (dist < 45) {
+                pvpProjectiles.splice(i, 1);
+                // Visual hit effect only (damage handled by opponent)
+                pvpHitEffects.push({ x: p.x, y: p.y, alpha: 1.0 });
+                continue;
             }
         }
     }
 
-    // Controls - mouse + keyboard (W/S/ArrowKeys)
+    // Controls - mouse + keyboard (W/S/ArrowKeys) + mobile
     if (gameState === 'PVP') {
+        const moveSpeed = 6;
+        let isKeyMoving = false;
+
         // Keyboard movement
-        const moveSpeed = 5;
-        if (pvpKeys.up) pvpMyY -= moveSpeed;
-        if (pvpKeys.down) pvpMyY += moveSpeed;
-        // Mouse movement (fallback)
-        if (!pvpKeys.up && !pvpKeys.down && mouse.y > 0) {
+        if (pvpKeys.up) { pvpMyY -= moveSpeed; isKeyMoving = true; }
+        if (pvpKeys.down) { pvpMyY += moveSpeed; isKeyMoving = true; }
+
+        // Mobile Controls movement
+        if (mobileControls.up) { pvpMyY -= moveSpeed; isKeyMoving = true; }
+        if (mobileControls.down) { pvpMyY += moveSpeed; isKeyMoving = true; }
+
+        // Mouse movement (only if no keys/mobile pressed, and only on PC)
+        if (!isKeyMoving && platform === 'pc' && mouse.y > 0) {
             pvpMyY = mouse.y - 30;
         }
+
         if (pvpMyY < 0) pvpMyY = 0;
         if (pvpMyY > canvas.height - 60) pvpMyY = canvas.height - 60;
-
-        // Mobile Controls
-        if (mobileControls.up) pvpMyY -= moveSpeed;
-        if (mobileControls.down) pvpMyY += moveSpeed;
     }
 
+    // Shooting with cooldown
     if (pvpShootCooldown > 0) pvpShootCooldown--;
     if ((pvpMouseDown || pvpKeys.shoot || mobileControls.shoot) && pvpShootCooldown <= 0) {
         pvpShoot();
-        pvpShootCooldown = 30; // Daha yavaş ateş (0.5 saniye)
+        pvpShootCooldown = 25; // ~2.4 shots per second at 60fps
     }
 
     // Sync position to Firebase
@@ -2162,6 +2198,16 @@ document.addEventListener('DOMContentLoaded', () => {
                     if (confirm('⚠️ Odadan ayrılmak istediğinize emin misiniz?')) {
                         leavePvPGame();
                     }
+                }
+            }
+        });
+
+        // PvP Exit Button (in-game, for mobile)
+        const pvpExitBtn = document.getElementById('pvpExitBtn');
+        if (pvpExitBtn) pvpExitBtn.addEventListener('click', () => {
+            if (gameState === 'PVP' && currentRoom) {
+                if (confirm('⚠️ Odadan ayrılmak istediğinize emin misiniz?')) {
+                    leavePvPGame();
                 }
             }
         });
