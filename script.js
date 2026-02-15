@@ -379,27 +379,33 @@ let pvpProjectiles = [];
 let pvpHitEffects = [];
 let pvpMyY = 200;
 let pvpShootCooldown = 0;
-let pvpMouseDown = false;
-let pvpKeys = { up: false, down: false, shoot: false };
+let pvpKeys = { up: false, down: false };
+
+// PvP single-shot function with cooldown
+function pvpTryShoot() {
+    if (gameState !== 'PVP') return;
+    if (pvpShootCooldown > 0) return;
+    pvpShoot();
+    pvpShootCooldown = 25;
+}
 
 // PvP Keyboard Controls
 document.addEventListener('keydown', (e) => {
     if (gameState !== 'PVP') return;
     if (e.key === 'w' || e.key === 'W' || e.key === 'ArrowUp') pvpKeys.up = true;
     if (e.key === 's' || e.key === 'S' || e.key === 'ArrowDown') pvpKeys.down = true;
-    if (e.key === ' ') { pvpKeys.shoot = true; e.preventDefault(); }
+    if (e.key === ' ') { pvpTryShoot(); e.preventDefault(); }
 });
 document.addEventListener('keyup', (e) => {
     if (e.key === 'w' || e.key === 'W' || e.key === 'ArrowUp') pvpKeys.up = false;
     if (e.key === 's' || e.key === 'S' || e.key === 'ArrowDown') pvpKeys.down = false;
-    if (e.key === ' ') pvpKeys.shoot = false;
 });
 
 function startPvPCanvas() {
     pvpProjectiles = [];
     pvpMyY = canvas.height / 2;
     pvpShootCooldown = 0;
-    pvpKeys = { up: false, down: false, shoot: false };
+    pvpKeys = { up: false, down: false };
 
     if (isMobileDevice()) {
         document.getElementById('mobileControls').style.display = 'block';
@@ -543,12 +549,11 @@ function pvpAnimate() {
         if (pvpMyY > canvas.height - 60) pvpMyY = canvas.height - 60;
     }
 
-    // Shooting with cooldown
+    // Cooldown timer (no auto-fire, each click/press fires once)
     if (pvpShootCooldown > 0) pvpShootCooldown--;
-    if ((pvpMouseDown || pvpKeys.shoot || mobileControls.shoot) && pvpShootCooldown <= 0) {
-        pvpShoot();
-        pvpShootCooldown = 25; // ~2.4 shots per second at 60fps
-    }
+
+    // Update health bars every frame (ensures sync)
+    updatePvPOverlay();
 
     // Sync position to Firebase
     syncPvPPosition();
@@ -1284,11 +1289,8 @@ window.addEventListener('mousedown', () => {
         shoot();
     }
     if (gameState === 'PVP') {
-        pvpMouseDown = true;
+        pvpTryShoot(); // Single shot per click, no hold-to-fire
     }
-});
-window.addEventListener('mouseup', () => {
-    pvpMouseDown = false;
 });
 
 // ESC Key for Pause
@@ -2302,12 +2304,14 @@ document.addEventListener('DOMContentLoaded', () => {
             btnShoot.addEventListener('touchstart', (e) => {
                 e.preventDefault();
                 mobileControls.shoot = true;
+                if (gameState === 'PVP') pvpTryShoot();
             });
             btnShoot.addEventListener('touchend', () => {
                 mobileControls.shoot = false;
             });
             btnShoot.addEventListener('mousedown', () => {
                 mobileControls.shoot = true;
+                if (gameState === 'PVP') pvpTryShoot();
             });
             btnShoot.addEventListener('mouseup', () => {
                 mobileControls.shoot = false;
