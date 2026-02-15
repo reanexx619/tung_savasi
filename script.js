@@ -345,6 +345,11 @@ function startPvPGame(roomData) {
     // Start PvP canvas game
     gameState = 'PVP';
     pvpState.status = 'playing';
+
+    if (isMobileDevice()) {
+        document.getElementById('mobileControls').style.display = 'block';
+    }
+
     startPvPCanvas();
 }
 
@@ -389,6 +394,10 @@ function startPvPCanvas() {
     pvpMyY = canvas.height / 2;
     pvpShootCooldown = 0;
     pvpKeys = { up: false, down: false, shoot: false };
+
+    if (isMobileDevice()) {
+        document.getElementById('mobileControls').style.display = 'block';
+    }
 
     cancelAnimationFrame(pvpAnimId);
     pvpAnimate();
@@ -493,12 +502,16 @@ function pvpAnimate() {
         }
         if (pvpMyY < 0) pvpMyY = 0;
         if (pvpMyY > canvas.height - 60) pvpMyY = canvas.height - 60;
+
+        // Mobile Controls
+        if (mobileControls.up) pvpMyY -= moveSpeed;
+        if (mobileControls.down) pvpMyY += moveSpeed;
     }
 
     if (pvpShootCooldown > 0) pvpShootCooldown--;
-    if ((pvpMouseDown || pvpKeys.shoot) && pvpShootCooldown <= 0) {
+    if ((pvpMouseDown || pvpKeys.shoot || mobileControls.shoot) && pvpShootCooldown <= 0) {
         pvpShoot();
-        pvpShootCooldown = 15;
+        pvpShootCooldown = 30; // Daha yavaş ateş (0.5 saniye)
     }
 
     // Sync position to Firebase
@@ -549,12 +562,20 @@ function pvpShoot() {
 async function takePvPDamage(amount) {
     if (!firebaseReady || !currentRoom || !myTeam) return;
 
+    // Optimistic Update: Immediately update local state
+    if (myTeam === 'blue') pvpState.blueHealth = Math.max(0, pvpState.blueHealth - amount);
+    else pvpState.redHealth = Math.max(0, pvpState.redHealth - amount);
+    updatePvPOverlay();
+
     try {
         const doc = await db.collection('rooms').doc(currentRoom).get();
         if (!doc.exists) return;
         const data = doc.data();
 
-        const newHealth = Math.max(0, data[myTeam].health - amount);
+        // Calculate authoritative new health from DB data (safer)
+        const currentDbHealth = data[myTeam].health;
+        const newHealth = Math.max(0, currentDbHealth - amount);
+
         await db.collection('rooms').doc(currentRoom).update({
             [`${myTeam}.health`]: newHealth
         });
@@ -581,10 +602,16 @@ async function takePvPDamage(amount) {
                     'red.health': 100,
                     status: 'playing'
                 });
+                // Reset local health for new round immediately
+                pvpState.blueHealth = 100;
+                pvpState.redHealth = 100;
+                updatePvPOverlay();
             }
         }
     } catch (e) {
         console.error('[PVP] Hasar hatası:', e);
+        // Revert local state on error (optional, but good for consistency)
+        // For now, next snapshot will fix it
     }
 }
 
@@ -598,6 +625,10 @@ function endPvPGame(winnerTeam) {
     document.getElementById('pvpResultTitle').style.color = isWinner ? '#fbbf24' : '#ef4444';
     document.getElementById('pvpResultScore').textContent = `${pvpState.blueScore} - ${pvpState.redScore}`;
     document.getElementById('pvpResultScreen').classList.add('active');
+
+    if (isMobileDevice()) {
+        document.getElementById('mobileControls').style.display = 'none';
+    }
 }
 
 async function leaveRoom() {
@@ -629,6 +660,9 @@ async function leaveRoom() {
     document.getElementById('pvpOverlay').style.display = 'none';
     document.getElementById('roomScreen').classList.remove('active');
     document.getElementById('onlineScreen').classList.add('active');
+    if (isMobileDevice()) {
+        document.getElementById('mobileControls').style.display = 'none';
+    }
 }
 
 async function leavePvPGame() {
@@ -658,7 +692,11 @@ async function leavePvPGame() {
     document.getElementById('pvpOverlay').style.display = 'none';
     document.getElementById('roomScreen').classList.remove('active');
     document.getElementById('pvpResultScreen').classList.remove('active');
+    document.getElementById('pvpResultScreen').classList.remove('active');
     document.getElementById('menuScreen').classList.add('active');
+    if (isMobileDevice()) {
+        document.getElementById('mobileControls').style.display = 'none';
+    }
 }
 
 function backToOnlineScreen() {
@@ -670,6 +708,9 @@ function backToOnlineScreen() {
     document.getElementById('pvpResultScreen').classList.remove('active');
     document.getElementById('pvpOverlay').style.display = 'none';
     document.getElementById('onlineScreen').classList.add('active');
+    if (isMobileDevice()) {
+        document.getElementById('mobileControls').style.display = 'none';
+    }
 }
 
 // =============================================
