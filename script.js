@@ -198,9 +198,10 @@ function listenToRoom(roomCode) {
             pvpState.redScore = data.redScore;
             pvpState.round = data.round;
 
-            // Track opponent Y position
+            // Track opponent Y position (stored as ratio 0-1, convert to pixels)
             const opponentTeam = myTeam === 'blue' ? 'red' : 'blue';
-            pvpState.opponentY = data[opponentTeam].y || canvas.height / 2;
+            const opYRatio = data[opponentTeam].y;
+            pvpState.opponentY = (opYRatio !== undefined && opYRatio !== null) ? opYRatio * canvas.height : canvas.height / 2;
 
             updatePvPOverlay();
         }
@@ -232,10 +233,14 @@ function listenToRoom(roomCode) {
                 if (change.type === 'added' && gameState === 'PVP') {
                     const shot = change.doc.data();
                     if (shot.team !== myTeam) {
+                        // Convert normalized coords to local canvas coords
+                        const localX = shot.team === 'blue' ? 110 : canvas.width - 110;
+                        const localY = shot.yRatio * canvas.height;
+                        const localVx = shot.team === 'blue' ? 8 : -8;
                         pvpProjectiles.push({
-                            x: shot.x,
-                            y: shot.y,
-                            vx: shot.vx,
+                            x: localX,
+                            y: localY,
+                            vx: localVx,
                             team: shot.team,
                             rotation: 0
                         });
@@ -568,8 +573,10 @@ function syncPvPPosition() {
     lastPvPSync = now;
 
     if (!firebaseReady || !currentRoom || !myTeam) return;
+    // Send Y as ratio (0-1) so all screen sizes work
+    const yRatio = pvpMyY / canvas.height;
     db.collection('rooms').doc(currentRoom).update({
-        [`${myTeam}.y`]: Math.round(pvpMyY)
+        [`${myTeam}.y`]: yRatio
     }).catch(() => { });
 }
 
@@ -586,12 +593,11 @@ function pvpShoot() {
         rotation: 0
     });
 
-    // Sync projectile to Firebase
+    // Sync projectile to Firebase (send Y as ratio for cross-device compatibility)
     if (firebaseReady && currentRoom) {
+        const yRatio = (pvpMyY + 30) / canvas.height;
         db.collection('rooms').doc(currentRoom).collection('shots').add({
-            x: startX,
-            y: pvpMyY + 30,
-            vx: vx,
+            yRatio: yRatio,
             team: myTeam,
             timestamp: Date.now()
         }).catch(() => { });
