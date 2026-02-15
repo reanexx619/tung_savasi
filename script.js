@@ -520,13 +520,18 @@ function pvpAnimate() {
             }
         }
 
-        // Remove opponent projectiles when they reach my side (visual only)
+        // Opponent's projectile hitting ME → update local health immediately (visual feedback)
+        // (The actual Firebase write is done by the ATTACKER via dealDamageToOpponent)
         if (p.team !== myTeam) {
             const myX = myTeam === 'blue' ? 80 : canvas.width - 80;
             const myCenter = { x: myX, y: pvpMyY + 30 };
             const dist = Math.sqrt((p.x - myCenter.x) ** 2 + (p.y - myCenter.y) ** 2);
             if (dist < 50) {
                 pvpProjectiles.splice(i, 1);
+                // Local-only health decrease (opponent writes to Firebase)
+                if (myTeam === 'blue') pvpState.blueHealth = Math.max(0, pvpState.blueHealth - 10);
+                else pvpState.redHealth = Math.max(0, pvpState.redHealth - 10);
+                pvpHitEffects.push({ x: myCenter.x, y: myCenter.y, alpha: 1.0 });
                 continue;
             }
         }
