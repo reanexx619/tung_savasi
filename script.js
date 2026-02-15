@@ -506,27 +506,27 @@ function pvpAnimate() {
             continue;
         }
 
-        // Check hit on ME (opponent's shots hitting me)
-        if (p.team !== myTeam) {
-            const myX = myTeam === 'blue' ? 80 : canvas.width - 80;
-            const myCenter = { x: myX, y: pvpMyY + 30 };
-            const dist = Math.sqrt((p.x - myCenter.x) ** 2 + (p.y - myCenter.y) ** 2);
-            if (dist < 45) {
-                pvpProjectiles.splice(i, 1);
-                takePvPDamage(10);
-                continue;
-            }
-        }
-
-        // Visual hit check on OPPONENT (my shots hitting them - visual only)
+        // Only check hits from MY projectiles hitting OPPONENT
+        // (Attacker-side detection: I deal damage to opponent when my shot hits them)
         if (p.team === myTeam) {
             const opX = myTeam === 'blue' ? canvas.width - 80 : 80;
             const opY = (pvpState.opponentY || canvas.height / 2) + 30;
             const dist = Math.sqrt((p.x - opX) ** 2 + (p.y - opY) ** 2);
-            if (dist < 45) {
+            if (dist < 50) {
                 pvpProjectiles.splice(i, 1);
-                // Visual hit effect only (damage handled by opponent)
                 pvpHitEffects.push({ x: p.x, y: p.y, alpha: 1.0 });
+                dealDamageToOpponent(10);
+                continue;
+            }
+        }
+
+        // Remove opponent projectiles when they reach my side (visual only)
+        if (p.team !== myTeam) {
+            const myX = myTeam === 'blue' ? 80 : canvas.width - 80;
+            const myCenter = { x: myX, y: pvpMyY + 30 };
+            const dist = Math.sqrt((p.x - myCenter.x) ** 2 + (p.y - myCenter.y) ** 2);
+            if (dist < 50) {
+                pvpProjectiles.splice(i, 1);
                 continue;
             }
         }
@@ -606,11 +606,14 @@ function pvpShoot() {
     playSound('shoot');
 }
 
-async function takePvPDamage(amount) {
+// Attacker deals damage to opponent (called when MY shot hits THEM)
+async function dealDamageToOpponent(amount) {
     if (!firebaseReady || !currentRoom || !myTeam) return;
 
-    // Optimistic Update: Immediately update local state
-    if (myTeam === 'blue') pvpState.blueHealth = Math.max(0, pvpState.blueHealth - amount);
+    const opponentTeam = myTeam === 'blue' ? 'red' : 'blue';
+
+    // Optimistic Update: Immediately update local state for responsive UI
+    if (opponentTeam === 'blue') pvpState.blueHealth = Math.max(0, pvpState.blueHealth - amount);
     else pvpState.redHealth = Math.max(0, pvpState.redHealth - amount);
     updatePvPOverlay();
 
@@ -619,22 +622,21 @@ async function takePvPDamage(amount) {
         if (!doc.exists) return;
         const data = doc.data();
 
-        // Calculate authoritative new health from DB data (safer)
-        const currentDbHealth = data[myTeam].health;
+        const currentDbHealth = data[opponentTeam].health;
         const newHealth = Math.max(0, currentDbHealth - amount);
 
         await db.collection('rooms').doc(currentRoom).update({
-            [`${myTeam}.health`]: newHealth
+            [`${opponentTeam}.health`]: newHealth
         });
 
         if (newHealth <= 0) {
-            // This team lost the round
-            const winnerTeam = myTeam === 'blue' ? 'red' : 'blue';
+            // Opponent lost the round - I WIN this round
+            const winnerTeam = myTeam;
             const scoreField = winnerTeam === 'blue' ? 'blueScore' : 'redScore';
-            const newScore = data[scoreField] + 1;
+            const newScore = (data[scoreField] || 0) + 1;
 
             if (newScore >= 2) {
-                // Game over - winner found
+                // Game over - I win!
                 await db.collection('rooms').doc(currentRoom).update({
                     [scoreField]: newScore,
                     status: 'finished'
@@ -644,12 +646,11 @@ async function takePvPDamage(amount) {
                 // Next round
                 await db.collection('rooms').doc(currentRoom).update({
                     [scoreField]: newScore,
-                    round: data.round + 1,
+                    round: (data.round || 1) + 1,
                     'blue.health': 100,
                     'red.health': 100,
                     status: 'playing'
                 });
-                // Reset local health for new round immediately
                 pvpState.blueHealth = 100;
                 pvpState.redHealth = 100;
                 updatePvPOverlay();
@@ -657,8 +658,6 @@ async function takePvPDamage(amount) {
         }
     } catch (e) {
         console.error('[PVP] Hasar hatası:', e);
-        // Revert local state on error (optional, but good for consistency)
-        // For now, next snapshot will fix it
     }
 }
 
