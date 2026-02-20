@@ -1060,7 +1060,6 @@ function isCostumeUnlocked(costumeId) {
 function getCostumeSprite(type) {
     const costume = costumes[currentCostume] || costumes.default;
     const imageKey = costume[type];
-    console.log(`[COSTUME] Getting ${type} for costume ${currentCostume}: ${imageKey}`);
     return images[imageKey];
 }
 
@@ -1450,12 +1449,13 @@ class Projectile {
 }
 
 class BossProjectile {
-    constructor(x, y, targetY) {
+    constructor(x, y, targetY, bossLvl) {
         this.x = x;
         this.y = y;
         this.radius = 35;
-        this.speed = 8;
-        this.damage = 15;
+        const lvl = bossLvl || 1;
+        this.speed = 8 + (lvl * 1.5); // Faster per boss level
+        this.damage = 15 + (lvl * 10); // More damage per boss level
         this.rotation = 0;
         // Aim at player position
         const dx = -canvas.width * 0.7;
@@ -1582,11 +1582,14 @@ class Boss {
         if (this.y > maxY) this.y = maxY;
 
         this.actionTimer++;
-        if (this.actionTimer > 70 && !this.isAttacking) {
+        // Fire rate scales with boss level: faster every boss encounter
+        const bossLevel = Math.floor(level / 5);
+        const fireInterval = Math.max(30, 70 - (bossLevel * 5)); // decreases from 70 to min 30
+        if (this.actionTimer > fireInterval && !this.isAttacking) {
             this.isAttacking = true;
             this.attackDuration = 20;
             // Boss aims at player position
-            bossProjectiles.push(new BossProjectile(this.x, this.y + this.height / 2, mouse.y));
+            bossProjectiles.push(new BossProjectile(this.x, this.y + this.height / 2, mouse.y, bossLevel));
             playSound('shoot');
             this.actionTimer = 0;
         }
@@ -1712,10 +1715,19 @@ function checkCollisions() {
                 if (enemy.health <= 0) {
                     createExplosion(enemy.x + enemy.width / 2, enemy.y + enemy.height / 2, '#ef4444');
                     enemies.splice(eIndex, 1);
-                    score += (enemy instanceof Boss) ? 1000 : 50;
 
-                    const diffMult = difficultySettings[difficulty];
-                    money += (enemy instanceof Boss) ? 200 : Math.floor((15 + (level * 5)) * diffMult.moneyMultiplier);
+                    if (enemy instanceof Boss) {
+                        // Boss reward: 2000 base + 500 per boss level
+                        const bossLvl = Math.floor(level / 5);
+                        const bossReward = 2000 + (bossLvl * 500);
+                        score += 1000;
+                        money += bossReward;
+                        alert(`🏆 Boss öldürüldü! +${bossReward} 🧢 kazandın!`);
+                    } else {
+                        score += 50;
+                        const diffMult = difficultySettings[difficulty];
+                        money += Math.floor((15 + (level * 5)) * diffMult.moneyMultiplier);
+                    }
 
                     enemiesKilledInWave++;
                     updateUI();
@@ -1884,6 +1896,7 @@ function animate(timestamp) {
             player.y += player.speed;
             if (player.y > canvas.height - player.height) player.y = canvas.height - player.height;
         }
+        // shoot() already has fireRate check — calling it every frame is fine
         if (mobileControls.shoot) {
             shoot();
         }
