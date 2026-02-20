@@ -895,11 +895,14 @@ const images = {
     // Costumes
     kopekbaligican: new Image(),
     f_kopekbaligican: new Image(),
-    shuriken: new Image()
+    shuriken: new Image(),
+    kostaberg: new Image(),
+    f_kostaberg: new Image(),
+    havuc: new Image()
 };
 
 let imagesLoaded = 0;
-const totalImages = 10; // Updated for costumes
+const totalImages = 13; // Updated for costumes
 
 function onImageLoad() {
     imagesLoaded++;
@@ -941,6 +944,18 @@ images.f_kopekbaligican.onload = onImageLoad;
 
 images.shuriken.src = 'resimler/shuriken.png';
 images.shuriken.onload = onImageLoad;
+
+images.kostaberg.src = 'resimler/kostaberg.png';
+images.kostaberg.onload = onImageLoad;
+images.kostaberg.onerror = () => console.error('Failed to load kostaberg.png');
+
+images.f_kostaberg.src = 'resimler/f_kostaberg.png';
+images.f_kostaberg.onload = onImageLoad;
+images.f_kostaberg.onerror = () => console.error('Failed to load f_kostaberg.png');
+
+images.havuc.src = 'resimler/havuc.png';
+images.havuc.onload = onImageLoad;
+images.havuc.onerror = () => console.error('Failed to load havuc.png');
 
 // --- Sound Effects (Web Audio API) ---
 const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
@@ -1013,15 +1028,31 @@ const costumes = {
         playerThrowImage: 'f_kopekbaligican',
         projectileImage: 'shuriken',
         unlockLevel: 5,
+        unlockCondition: 'level',
         description: 'Shuriken atan Köpekbalığı!'
+    },
+    kostaberg: {
+        name: 'Kostaberg',
+        playerImage: 'kostaberg',
+        playerThrowImage: 'f_kostaberg',
+        projectileImage: 'havuc',
+        unlockLevel: 10,
+        unlockCondition: 'survive10', // Special: must reach level 10 then die/quit
+        description: '10. seviyeyi geçtikten sonra ölünce açılır!'
     }
 };
 
 function isCostumeUnlocked(costumeId) {
     const costume = costumes[costumeId];
     if (!costume) return false;
+    if (costumeId === 'default') return true;
 
-    // Check highest level reached
+    // Special condition: must reach level 10 then die or quit
+    if (costume.unlockCondition === 'survive10') {
+        return localStorage.getItem('tungkapak_kostaberg_unlocked') === 'true';
+    }
+
+    // Standard level-based unlock
     const highestLevel = parseInt(localStorage.getItem('tungkapak_highest_level') || '1');
     return highestLevel >= costume.unlockLevel;
 }
@@ -1992,6 +2023,12 @@ function quitGame() {
     cancelAnimationFrame(animationId);
     clearInterval(spawnInterval);
 
+    // Kostaberg unlock: reached level 10+ then quit
+    if (level >= 10 && localStorage.getItem('tungkapak_kostaberg_unlocked') !== 'true') {
+        localStorage.setItem('tungkapak_kostaberg_unlocked', 'true');
+        setTimeout(() => alert('🎉 Yeni kostüm açıldı: Kostaberg! Kostüm menüsünden seçebilirsin.'), 300);
+    }
+
     // Reset everything
     enemies = [];
     projectiles = [];
@@ -2013,6 +2050,12 @@ function endGame() {
 
     // Save highest level reached
     saveHighestLevel(level);
+
+    // Kostaberg unlock: reached level 10+ then died
+    if (level >= 10 && localStorage.getItem('tungkapak_kostaberg_unlocked') !== 'true') {
+        localStorage.setItem('tungkapak_kostaberg_unlocked', 'true');
+        setTimeout(() => alert('🎉 Yeni kostüm açıldı: Kostaberg! Kostüm menüsünden seçebilirsin.'), 500);
+    }
 
     // Save score to leaderboard
     if (currentUser) {
