@@ -185,23 +185,43 @@ function listenToRoom(roomCode) {
         const data = doc.data();
         if (!data || !data.blue || !data.red) return;
 
-        // PRIORITY: Update PvP health/position FIRST (most important during gameplay)
-        if (gameState === 'PVP' && (data.status === 'playing' || data.status === 'roundEnd')) {
-            pvpState.blueHealth = data.blue.health !== undefined ? data.blue.health : pvpState.blueHealth;
-            pvpState.redHealth = data.red.health !== undefined ? data.red.health : pvpState.redHealth;
+        // === HEALTH & POSITION SYNC (Firebase is single source of truth) ===
+        if (data.status === 'playing' || data.status === 'roundEnd') {
+            // Always sync health from Firebase (no optimistic overrides)
+            pvpState.blueHealth = (data.blue.health !== undefined) ? data.blue.health : 100;
+            pvpState.redHealth = (data.red.health !== undefined) ? data.red.health : 100;
             pvpState.blueScore = data.blueScore || 0;
             pvpState.redScore = data.redScore || 0;
             pvpState.round = data.round || 1;
 
-            // Track opponent Y position (stored as ratio 0-1, convert to pixels)
+            // Track opponent Y position (ratio 0-1 → pixels)
             const opponentTeam = myTeam === 'blue' ? 'red' : 'blue';
             const opYRatio = data[opponentTeam].y;
             pvpState.opponentY = (opYRatio !== undefined && opYRatio !== null) ? opYRatio * canvas.height : canvas.height / 2;
 
+            // Track opponent shooting state for animation
+            pvpState.opponentShooting = data[opponentTeam].shooting || false;
+
             updatePvPOverlay();
+
+            // === DEATH DETECTION IN LISTENER (both players see it) ===
+            if (gameState === 'PVP' && data.status === 'playing') {
+                const myHealth = data[myTeam].health;
+                const opHealth = data[opponentTeam].health;
+
+                if (opHealth <= 0 && !pvpState._roundEnding) {
+                    // I killed opponent! I win this round.
+                    pvpState._roundEnding = true;
+                    handleRoundWin(myTeam, data);
+                } else if (myHealth <= 0 && !pvpState._roundEnding) {
+                    // I died! Opponent wins this round.
+                    pvpState._roundEnding = true;
+                    // Opponent handles the round win
+                }
+            }
         }
 
-        // Update lobby UI (wrapped in try-catch to prevent errors from blocking health updates)
+        // Update lobby UI
         try { updateLobbyUI(data); } catch (e) { console.warn('[ROOM] Lobby UI error:', e); }
 
         // Check if both ready → start game
@@ -218,7 +238,7 @@ function listenToRoom(roomCode) {
         // Opponent left/abandoned
         if (data.status === 'abandoned' && gameState === 'PVP') {
             alert('⚠️ Rakip oyundan ayrıldı!');
-            endPvPGame(myTeam); // You win!
+            endPvPGame(myTeam);
         }
     });
 
@@ -387,6 +407,8 @@ let pvpProjectiles = [];
 let pvpHitEffects = [];
 let pvpMyY = 200;
 let pvpShootCooldown = 0;
+let pvpIsShooting = false;
+let pvpShootAnimTimer = 0;
 let pvpKeys = { up: false, down: false };
 
 // PvP single-shot function with cooldown
@@ -411,8 +433,11 @@ document.addEventListener('keyup', (e) => {
 
 function startPvPCanvas() {
     pvpProjectiles = [];
+    pvpHitEffects = [];
     pvpMyY = canvas.height / 2;
     pvpShootCooldown = 0;
+    pvpShootAnimTimer = 0;
+    pvpState._roundEnding = false;
     pvpKeys = { up: false, down: false };
 
     if (isMobileDevice()) {
@@ -452,11 +477,20 @@ function pvpAnimate() {
     ctx.stroke();
     ctx.setLineDash([]);
 
+    // Shooting animation timer
+    if (pvpShootAnimTimer > 0) pvpShootAnimTimer--;
+
     // Draw blue player (left side)
     const blueImg = images[costumes[pvpState.blueCostume]?.playerImage || 'normal_tung'];
     if (blueImg && blueImg.complete) {
         const blueY = myTeam === 'blue' ? pvpMyY : (pvpState.opponentY || canvas.height / 2);
-        ctx.drawImage(blueImg, 50, blueY, 60, 60);
+        const blueIsShooting = (myTeam === 'blue') ? (pvpShootAnimTimer > 0) : pvpState.opponentShooting;
+        ctx.save();
+        ctx.translate(80, blueY + 30);
+        // Shooting animation: slight lean forward
+        if (blueIsShooting) ctx.rotate(0.15);
+        ctx.drawImage(blueImg, -30, -30, 60, 60);
+        ctx.restore();
         ctx.fillStyle = '#3b82f6';
         ctx.font = '12px Outfit';
         ctx.textAlign = 'center';
@@ -467,9 +501,11 @@ function pvpAnimate() {
     const redImg = images[costumes[pvpState.redCostume]?.playerImage || 'normal_tung'];
     if (redImg && redImg.complete) {
         const redY = myTeam === 'red' ? pvpMyY : (pvpState.opponentY || canvas.height / 2);
+        const redIsShooting = (myTeam === 'red') ? (pvpShootAnimTimer > 0) : pvpState.opponentShooting;
         ctx.save();
         ctx.translate(canvas.width - 50, redY + 30);
         ctx.scale(-1, 1);
+        if (redIsShooting) ctx.rotate(0.15);
         ctx.drawImage(redImg, -30, -30, 60, 60);
         ctx.restore();
         ctx.fillStyle = '#ef4444';
@@ -509,13 +545,12 @@ function pvpAnimate() {
             continue;
         }
 
-        // Only check hits from MY projectiles hitting OPPONENT
-        // (Attacker-side detection: I deal damage to opponent when my shot hits them)
+        // MY projectile hitting OPPONENT → deal damage via atomic Firebase update
         if (p.team === myTeam) {
             const opX = myTeam === 'blue' ? canvas.width - 80 : 80;
             const opY = (pvpState.opponentY || canvas.height / 2) + 30;
             const dist = Math.sqrt((p.x - opX) ** 2 + (p.y - opY) ** 2);
-            if (dist < 50) {
+            if (dist < 55) {
                 pvpProjectiles.splice(i, 1);
                 pvpHitEffects.push({ x: p.x, y: p.y, alpha: 1.0 });
                 dealDamageToOpponent(10);
@@ -523,18 +558,15 @@ function pvpAnimate() {
             }
         }
 
-        // Opponent's projectile hitting ME → update local health immediately (visual feedback)
-        // (The actual Firebase write is done by the ATTACKER via dealDamageToOpponent)
+        // OPPONENT's projectile hitting ME → visual effect only
         if (p.team !== myTeam) {
             const myX = myTeam === 'blue' ? 80 : canvas.width - 80;
             const myCenter = { x: myX, y: pvpMyY + 30 };
             const dist = Math.sqrt((p.x - myCenter.x) ** 2 + (p.y - myCenter.y) ** 2);
-            if (dist < 50) {
+            if (dist < 55) {
                 pvpProjectiles.splice(i, 1);
-                // Local-only health decrease (opponent writes to Firebase)
-                if (myTeam === 'blue') pvpState.blueHealth = Math.max(0, pvpState.blueHealth - 10);
-                else pvpState.redHealth = Math.max(0, pvpState.redHealth - 10);
                 pvpHitEffects.push({ x: myCenter.x, y: myCenter.y, alpha: 1.0 });
+                // Don't update health locally - Firebase listener handles it
                 continue;
             }
         }
@@ -601,7 +633,10 @@ function pvpShoot() {
         rotation: 0
     });
 
-    // Sync projectile to Firebase (send Y as ratio for cross-device compatibility)
+    // Shooting animation
+    pvpShootAnimTimer = 10;
+
+    // Sync projectile + shooting state to Firebase
     if (firebaseReady && currentRoom) {
         const yRatio = (pvpMyY + 30) / canvas.height;
         db.collection('rooms').doc(currentRoom).collection('shots').add({
@@ -609,63 +644,66 @@ function pvpShoot() {
             team: myTeam,
             timestamp: Date.now()
         }).catch(() => { });
+
+        // Set shooting animation flag in Firebase
+        db.collection('rooms').doc(currentRoom).update({
+            [`${myTeam}.shooting`]: true
+        }).catch(() => { });
+        setTimeout(() => {
+            if (firebaseReady && currentRoom) {
+                db.collection('rooms').doc(currentRoom).update({
+                    [`${myTeam}.shooting`]: false
+                }).catch(() => { });
+            }
+        }, 200);
     }
 
     playSound('shoot');
 }
 
-// Attacker deals damage to opponent (called when MY shot hits THEM)
-async function dealDamageToOpponent(amount) {
+// ATOMIC damage: uses FieldValue.increment to prevent race conditions
+function dealDamageToOpponent(amount) {
     if (!firebaseReady || !currentRoom || !myTeam) return;
 
     const opponentTeam = myTeam === 'blue' ? 'red' : 'blue';
 
-    // Optimistic Update: Immediately update local state for responsive UI
-    if (opponentTeam === 'blue') pvpState.blueHealth = Math.max(0, pvpState.blueHealth - amount);
-    else pvpState.redHealth = Math.max(0, pvpState.redHealth - amount);
-    updatePvPOverlay();
+    // Atomic decrement - no read needed, no race condition!
+    db.collection('rooms').doc(currentRoom).update({
+        [`${opponentTeam}.health`]: firebase.firestore.FieldValue.increment(-amount)
+    }).catch((e) => {
+        console.error('[PVP] Atomic damage error:', e);
+    });
+    // Health display is updated by the listener automatically
+}
+
+// Handle round win (called from listener when opponent health <= 0)
+async function handleRoundWin(winnerTeam, data) {
+    if (!firebaseReady || !currentRoom) return;
 
     try {
-        const doc = await db.collection('rooms').doc(currentRoom).get();
-        if (!doc.exists) return;
-        const data = doc.data();
+        const scoreField = winnerTeam === 'blue' ? 'blueScore' : 'redScore';
+        const currentScore = (data[scoreField] || 0) + 1;
 
-        const currentDbHealth = data[opponentTeam].health;
-        const newHealth = Math.max(0, currentDbHealth - amount);
-
-        await db.collection('rooms').doc(currentRoom).update({
-            [`${opponentTeam}.health`]: newHealth
-        });
-
-        if (newHealth <= 0) {
-            // Opponent lost the round - I WIN this round
-            const winnerTeam = myTeam;
-            const scoreField = winnerTeam === 'blue' ? 'blueScore' : 'redScore';
-            const newScore = (data[scoreField] || 0) + 1;
-
-            if (newScore >= 2) {
-                // Game over - I win!
-                await db.collection('rooms').doc(currentRoom).update({
-                    [scoreField]: newScore,
-                    status: 'finished'
-                });
-                endPvPGame(winnerTeam);
-            } else {
-                // Next round
-                await db.collection('rooms').doc(currentRoom).update({
-                    [scoreField]: newScore,
-                    round: (data.round || 1) + 1,
-                    'blue.health': 100,
-                    'red.health': 100,
-                    status: 'playing'
-                });
-                pvpState.blueHealth = 100;
-                pvpState.redHealth = 100;
-                updatePvPOverlay();
-            }
+        if (currentScore >= 2) {
+            // Game over
+            await db.collection('rooms').doc(currentRoom).update({
+                [scoreField]: currentScore,
+                status: 'finished'
+            });
+        } else {
+            // Next round
+            await db.collection('rooms').doc(currentRoom).update({
+                [scoreField]: currentScore,
+                round: (data.round || 1) + 1,
+                'blue.health': 100,
+                'red.health': 100,
+                status: 'playing'
+            });
+            pvpState._roundEnding = false;
+            pvpProjectiles = [];
         }
     } catch (e) {
-        console.error('[PVP] Hasar hatası:', e);
+        console.error('[PVP] Round win error:', e);
     }
 }
 
